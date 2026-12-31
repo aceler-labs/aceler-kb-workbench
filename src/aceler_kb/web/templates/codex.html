@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block content %}
+<div x-data="{
+  setupOpen: false,
+  otherCountry: false,
+  osKind: 'mac',
+  tokInput: '',
+  country: {{ init_country|tojson }},
+  productCode: {{ init_product|tojson }},
+  docType: {{ init_doc_type|tojson }},
+  styleId: {{ init_style|tojson }},
+  needsStyle() {
+    return ['quotation', 'tds', 'coa', 'eu_sds', 'pi_ci'].includes(this.docType);
+  },
+  applyPreset(p) {
+    this.country = p.country;
+    this.productCode = p.product;
+    this.docType = p.doc_type;
+    this.styleId = p.style_id;
+    this.$nextTick(() => {
+      const btn = document.getElementById('codex-gen-btn');
+      if (btn) btn.click();
+    });
+  }
+}">
+  <!-- 5 Quick Scenario Cards -->
+  <div class="grid grid-3 mb-3">
+    {% for pr in quick_presets %}
+    <button type="button" class="card card-link" style="text-align:left;cursor:pointer;padding:12px 14px;"
+      @click='applyPreset({{ pr|tojson }})'>
+      <div class="fw-700 text-sm" style="color:var(--navy);margin-bottom:2px;">{{ pr.title }}</div>
+      <div class="text-xs text-muted">{{ pr.desc }}</div>
+    </button>
+    {% endfor %}
+    <!-- 60s Setup Card -->
+    <button type="button" class="card card-elev" style="text-align:left;cursor:pointer;padding:12px 14px;border-style:dashed;border-color:var(--gold-border);"
+      @click="setupOpen = !setupOpen">
+      <div class="fw-700 text-sm" style="color:var(--gold);margin-bottom:2px;">首次接入 Codex（60 秒）</div>
+      <div class="text-xs text-muted" x-text="setupOpen ? '点击收起配置代码' : '点击生成本机 config.toml'"></div>
+    </button>
+  </div>
+
+  <!-- Collapsible 60s Setup -->
+  <div x-show="setupOpen" x-cloak class="card mb-3" style="border-color:var(--gold-border);">
+    <div class="flex flex-wrap gap-2 items-center mb-2">
+      <button type="button" class="tab-btn" :class="{ active: osKind === 'mac' }" @click="osKind = 'mac'">macOS / Linux</button>
+      <button type="button" class="tab-btn" :class="{ active: osKind === 'win' }" @click="osKind = 'win'">Windows</button>
+      <input class="input mono" style="flex:1;min-width:200px;min-height:36px;" type="password" x-model="tokInput" placeholder="可选：粘贴个人 Token（仅本地拼接，不上传）">
+    </div>
+    <pre class="code-box" id="codex-setup-toml" x-text="AcelerUI.buildCodexTomlSnippet({{ public_base_url|tojson }}, osKind, tokInput)"></pre>
+    <div class="mt-2">
+      <button type="button" class="btn btn-sm btn-primary" @click="AcelerUI.copyById('codex-setup-toml', 'Codex 配置片段已复制')">复制 config.toml 片段</button>
+    </div>
+  </div>
+
+  <!-- Smart Decluttered Builder Form -->
+  <div class="card mb-3">
+    <form hx-post="/api/v1/codex/prompt" hx-target="#codex-output-wrap" class="form-row">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-row form-row-3">
+        <div class="field-group">
+          <label class="field-label" for="cx-country">目标国家 / 市场
+            <button type="button" style="border:none;background:none;color:var(--navy);font-size:11px;cursor:pointer;padding:0 4px;" @click="otherCountry = !otherCountry" x-text="otherCountry ? '（返回下拉）' : '（手输其他）'"></button>
+          </label>
+          <select id="cx-country" name="country" class="select" x-model="country" x-show="!otherCountry">
+            {% for grp in country_groups %}
+            <optgroup label="{{ grp.group }}">
+              {% for opt in grp.options %}
+              <option value="{{ opt.value }}">{{ opt.label }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endfor %}
+          </select>
+          <input name="custom_country" class="input" x-show="otherCountry" x-cloak placeholder="如 Mexico / Vietnam">
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="cx-product">21 个产品</label>
+          <select id="cx-product" name="product_code" class="select" x-model="productCode">
+            {% for p in products %}
+            <option value="{{ p.code }}">{{ p.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="cx-doctype">任务 / 文件类型</label>
+          <select id="cx-doctype" name="doc_type" class="select" x-model="docType">
+            {% for dt in doc_types %}
+            <option value="{{ dt.value }}">{{ dt.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Visual Style selector shown ONLY when generating documents! -->
+      <div class="field-group" x-show="needsStyle()" x-cloak>
+        <label class="field-label" for="cx-style">文件视觉版型</label>
+        <select id="cx-style" name="style_id" class="select" x-model="styleId">
+          {% for s in styles %}
+          <option value="{{ s.style_id }}">{{ s.name_zh }}{% if s.eu_only %}（仅欧盟）{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="cx-context">客户背景 / 原邮件要点（可选）</label>
+        <textarea id="cx-context" name="custom_context" class="textarea" style="min-height:68px;" placeholder="例：客户做电弧炉钢包耐材，主要询 DBM 97 颗粒，年用量约 200 吨..."></textarea>
+      </div>
+
+      <button id="codex-gen-btn" type="submit" class="btn btn-primary">生成合规指令</button>
+    </form>
+  </div>
+
+  <!-- Output Area -->
+  <div id="codex-output-wrap">
+    {% include "partials/codex_output.html" %}
+  </div>
+</div>
+{% endblock %}

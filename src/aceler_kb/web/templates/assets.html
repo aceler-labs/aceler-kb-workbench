@@ -1,0 +1,423 @@
+{% extends "base.html" %}
+{% block content %}
+<div x-data='{
+  tab: "styles",
+  docIntent: "all",
+  styleId: {{ (styles[0].style_id if styles else "")|tojson }},
+  copiedId: "",
+  pdfCat: {{ (pdf_groups[0][0] if pdf_groups else "fixed")|tojson }},
+  tplCat: {{ (template_groups[0][0] if template_groups else "tds")|tojson }},
+  photoScene: "product",
+  photoSub: "all",
+  prodFilter: "全部",
+  nonEuOk: {},
+  assetMarkets: {},
+  assetDlUrl(aid, restricted, internalRef) {
+    const qs = [];
+    if (internalRef) qs.push("purpose=internal_reference");
+    const m = (this.assetMarkets[aid] || "").trim();
+    if (restricted && m) qs.push("target_market=" + encodeURIComponent(m));
+    return "/api/v1/assets/" + aid + "/download" + (qs.length ? ("?" + qs.join("&")) : "");
+  },
+  copyPrompt(sid, code, name) {
+    const labelMap = {
+      all: "单据", tds: "TDS 规格书", quotation: "正式报价单", coa: "化验单 COA",
+      pi_ci: "PI / CI 发票", packing_list: "出口装箱单", vendor_info: "供应商建档信息表",
+      comparison: "指标对标报告", profile: "公司简介/推介卡", eu_sds: "欧盟 16 节 SDS", msds_noneu: "非欧精简 MSDS"
+    };
+    const dt = labelMap[this.docIntent] || "单据";
+    const text = `请调用服务端 kb_docgen_schema（doc_type=${this.docIntent === "all" ? "tds" : this.docIntent}）与 kb_render_batch_doc，选用 ${code}「${name}」（style_id: ${sid}）按当批参数给我现制一份【${dt}】（先核对国别 EU27/非欧、抬头 Aceler Demo 及缺项参数；服务端自动绑定本人名片并过 6 重硬门禁导出 PDF 给我目检）。`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => { this.copiedId = sid; setTimeout(() => { if (this.copiedId === sid) this.copiedId = ""; }, 1800); });
+    }
+  }
+}'>
+  <!-- Quota Status Line -->
+  {% if quota_status and not quota_status.unlimited %}
+  <div class="text-xs text-muted mb-2" style="padding:4px 2px;">
+    今日剩余额度：下载 <strong>{{ quota_status.downloads.remaining }}/{{ quota_status.downloads.limit }}</strong> · 预览 <strong>{{ quota_status.previews.remaining }}/{{ quota_status.previews.limit }}</strong> · 签名链接 <strong>{{ quota_status.links.remaining }}/{{ quota_status.links.limit }}</strong>（重置时间：<code>{{ quota_status.reset_at_shanghai }}</code>）
+  </div>
+  {% endif %}
+  <!-- Level 1: V10 Reordered Tabs — 20 Styles First (Per-Batch AI Generation!) -->
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab-btn" :class="{ active: tab === 'styles' }" @click="tab = 'styles'">
+      {{ styles|length }} 套版型库（自由选 · 经验推荐） <span class="badge badge-gold tabular">{{ styles|length }}</span>
+    </button>
+    <button type="button" class="tab-btn" :class="{ active: tab === 'pdfs' }" @click="tab = 'pdfs'">
+      通用资料与参考库 <span class="badge badge-amber tabular">{{ approved_pdfs|length + sample_pdfs|length }}</span>
+    </button>
+    <button type="button" class="tab-btn" :class="{ active: tab === 'photos' }" @click="tab = 'photos'">
+      脱敏实拍图 <span class="badge badge-muted tabular">{{ photos|length }}</span>
+    </button>
+    <button type="button" class="tab-btn" :class="{ active: tab === 'templates' }" @click="tab = 'templates'">
+      Word/Excel 骨架 <span class="badge badge-muted tabular">{{ templates_z2|length }}</span>
+    </button>
+  </div>
+
+  <!-- Tab 1 (Default): 20 Styles — ALL selectable, ★ recommended sorted first by doc intent -->
+  <div x-show="tab === 'styles'">
+    <div class="banner banner-blue mb-3">
+      <span class="text-xs"><strong>每一批业务文件（TDS / COA / 报价单 / PI / CI / 装箱单 / 建档表 / 对标）指标均不同，一律交 AI 按批现制。</strong> 下方全部 {{ styles|length }} 套款式都可自由选用；点选你要做的单据类型，系统只按过往经验标出 <strong>★ 实战推荐</strong>（不锁死你的选择）。</span>
+    </div>
+
+    <div class="sub-pills" style="flex-wrap:wrap;">
+      <span class="text-xs text-dim" style="margin-right:4px;">我要做什么文件？</span>
+      {% for dk, dlabel in doc_type_filters %}
+      <button type="button" class="sub-pill" :class="{ active: docIntent === '{{ dk }}' }" @click="docIntent = '{{ dk }}'">
+        {{ dlabel }}
+      </button>
+      {% endfor %}
+    </div>
+
+    <!-- CSS flex/grid order keeps ALL 20 styles visible while promoting ★ recommended styles to the front -->
+    <div class="grid grid-4 mb-3">
+      {% for s in styles %}
+      {% set recs = s.recommended_for or [] %}
+      <button type="button" class="style-selector-card"
+        :style="(docIntent !== 'all' && {{ recs|tojson|forceescape }}.includes(docIntent)) ? 'order:-1;border-color:var(--gold,#C59B5F);background:#FFFDF7;' : 'order:1;'"
+        :class="{ active: styleId === '{{ s.style_id }}' }" @click="styleId = '{{ s.style_id }}'">
+        <div class="flex items-center justify-between gap-2" style="width:100%;">
+          <span class="flex items-center gap-1">
+            <span class="swatch" style="width:12px;height:12px;background:{{ s.badge_color or s.palette.primary }};"></span>
+            <strong class="text-xs mono" style="color:var(--text-muted);">{{ s.code or '' }}</strong>
+          </span>
+          <span class="flex items-center gap-1">
+            <span class="badge badge-gold" x-show="docIntent !== 'all' && {{ recs|tojson|forceescape }}.includes(docIntent)" x-cloak>★ 推荐</span>
+            {% if s.eu_only %}<span class="badge badge-blue">仅欧盟</span>{% elif s.non_eu_only %}<span class="badge badge-orange">仅非欧</span>{% elif s.orientation == 'landscape' %}<span class="badge badge-green">横版</span>{% else %}<span class="badge badge-muted">可选</span>{% endif %}
+          </span>
+        </div>
+        <strong class="text-sm" style="color:var(--text-strong);text-align:left;">{{ s.name_zh }}</strong>
+        <span class="text-xs text-muted" style="text-align:left;">{{ s.group_zh or '通用' }} · {{ s.fonts.primary }}</span>
+      </button>
+      {% endfor %}
+    </div>
+
+    {% for s in styles %}
+    {% set thumb_name = s.thumb_file.split('/')[-1] if s.thumb_file else '' %}
+    {% set recs = s.recommended_for or [] %}
+    <div class="card" x-show="styleId === '{{ s.style_id }}'" {% if not loop.first %}x-cloak{% endif %}>
+      <div class="grid grid-2" style="align-items:start;">
+        <div class="thumb-frame contain" style="max-height:460px;">
+          <img src="/api/v1/media/preview/{{ thumb_name }}?v={{ s.thumb_ver or '0' }}" alt="{{ s.name_zh }}" loading="lazy"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+          <div class="img-fallback-box">
+            <span>版型缩略图加载失败或限流</span>
+            <button type="button" class="btn btn-sm" onclick="var img=this.parentElement.previousElementSibling;img.src=img.src.split('?')[0]+'?r='+Date.now();img.style.display='';this.parentElement.style.display='none';">点击重试</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <strong style="color:var(--text-strong);font-size:17px;">{{ s.name_zh }}</strong>
+            <div class="flex gap-1 flex-wrap">
+              <span class="badge badge-gold" x-show="docIntent !== 'all' && {{ recs|tojson|forceescape }}.includes(docIntent)" x-cloak>★ 实战推荐</span>
+              {% if s.group_zh %}<span class="badge badge-muted">{{ s.group_zh }}</span>{% endif %}
+              {% if s.orientation == 'landscape' %}<span class="badge badge-green">横版 A4</span>{% endif %}
+              {% if s.eu_only %}<span class="badge badge-blue">仅限欧盟/欧洲</span>{% elif s.non_eu_only %}<span class="badge badge-orange">仅限非欧盟</span>{% else %}<span class="badge badge-green">全局自由可选</span>{% endif %}
+            </div>
+          </div>
+          <div class="text-sm text-muted">{{ s.tagline_zh }}</div>
+          {% if s.recommend_reason_zh %}
+          <div class="banner banner-amber" style="margin:0;">
+            <span class="text-xs"><strong>经验参考：</strong>{{ s.recommend_reason_zh }}</span>
+          </div>
+          {% endif %}
+          <div class="swatch-row">
+            {% if s.palette.primary %}<span class="swatch" style="background:{{ s.palette.primary }};" title="主色 {{ s.palette.primary }}"></span><code class="text-xs">{{ s.palette.primary }}</code>{% endif %}
+            {% if s.palette.accent or s.palette.heading %}<span class="swatch" style="background:{{ s.palette.accent or s.palette.heading }};" title="辅色"></span><code class="text-xs">{{ s.palette.accent or s.palette.heading }}</code>{% endif %}
+            {% if s.palette.tint %}<span class="swatch" style="background:{{ s.palette.tint }};" title="底色 {{ s.palette.tint }}"></span><code class="text-xs">{{ s.palette.tint }}</code>{% endif %}
+          </div>
+          <div class="text-xs text-muted">
+            推荐字体：<code class="mono">{{ s.fonts.primary }}</code> · 版型 ID：<code class="mono">{{ s.style_id }}</code>
+            {% if s.brands %} · 适用抬头：<strong>{{ s.brands|join(' / ') }}</strong>{% endif %}
+          </div>
+          {% if s.color_variants %}
+          <div class="text-xs text-muted">可选配色：<strong>{{ s.color_variants|join(' / ') }}</strong></div>
+          {% endif %}
+          <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text);">
+            {% for rule in (s.compliance_rules or []) %}<li>{{ rule }}</li>{% endfor %}
+          </ul>
+          <div class="flex gap-2 items-center flex-wrap" style="margin-top:4px;">
+            <button type="button" class="btn btn-sm btn-primary"
+              @click="copyPrompt('{{ s.style_id }}', '{{ s.code }}', {{ s.name_zh|tojson|forceescape }})">
+              <span x-text="copiedId === '{{ s.style_id }}' ? '✓ 已复制 AI 选款口令' : '复制选款口令给 AI'"></span>
+            </button>
+            <span class="text-xs text-muted">贴给本机 Antigravity 或 Codex，AI 自动调 <code>aceler-docgen</code> 按批现制。</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Tab 2: 3-Tier General Materials & Reference PDFs -->
+  <div x-show="tab === 'pdfs'" x-cloak>
+    <div class="sub-pills" style="flex-wrap:wrap;">
+      <span class="text-xs text-dim" style="margin-right:4px;">按性质分层查看：</span>
+      {% for gkey, glabel, gitems in pdf_groups %}
+      <button type="button"
+        class="sub-pill {% if gkey == 'samples' %}danger{% endif %}"
+        :class="{ active: pdfCat === '{{ gkey }}' }"
+        @click="pdfCat = '{{ gkey }}'; prodFilter = '全部'">
+        {{ glabel }} <span class="tabular" style="opacity:0.75;">({{ gitems|length }})</span>
+      </button>
+      {% endfor %}
+    </div>
+    <div x-show="pdfCat === 'ref_tds' || pdfCat === 'samples'" class="flex flex-wrap gap-2 items-center mb-3" style="padding:0 2px;">
+      <span class="text-xs text-dim">按产品速筛：</span>
+      {% for pk in ['全部', '碳化硅', '镁砂', '铝矾土', '莫来石', '熔融石英', '刚玉', '焦宝石', '微硅粉'] %}
+      <button type="button" class="chip-btn" :class="{ active: prodFilter === '{{ pk }}' }" @click="prodFilter = '{{ pk }}'">{{ pk }}</button>
+      {% endfor %}
+    </div>
+
+    {% for gkey, glabel, gitems in pdf_groups %}
+    <div x-show="pdfCat === '{{ gkey }}'" {% if not loop.first %}x-cloak{% endif %}>
+      {% if gkey == 'fixed' %}
+      <div class="banner banner-green mb-3">
+        <span class="text-xs"><strong>固定通用资料（3 份）：</strong>分市场公司英文简介（EU27 与非欧各 1 份）核对市场后可复用；粒度对照表（A-06）当前待业务负责人核定 Rev. 2.1，核定前暂禁对客直发。</span>
+      </div>
+      {% elif gkey == 'eu_reg' %}
+      <div class="banner banner-blue mb-3">
+        <span class="text-xs"><strong>欧盟通用法规底本（仅限 EU27 / EEA / 北爱尔兰 GB-NIR / XI）：</strong>发前核对当批品级与法定联系人后可随附；<strong>其余非欧盟地区（含大不列颠 England / 尼加拉瓜 NI / US / JP）严禁附发</strong>。需要非欧安全数据表时，请直接前往 <a href="/app/assets?zone=templates" @click.prevent="tab='templates'; tplCat='chem'" style="color:var(--navy);font-weight:700;text-decoration:underline;">Word/Excel 骨架 → <strong>04B 非欧 16 节精简 MSDS（0 REACH）</strong></a>（<code>tpl-msds-noneu-docx</code>，按用途与市场选件；在线制单同样要求完整 1–16 节；S16 仅用于黑白工程 TDS/COA 及该 16 节排版）。</span>
+      </div>
+      {% elif gkey == 'ref_tds' %}
+      <div class="banner banner-amber mb-3">
+        <span class="text-xs"><strong>基准参数与版式参考（严禁直接转发客户）：</strong>每批客户指标、粒度、包装与合规口径不同，以下静态 TDS 仅作查数基线，请回「版型库」选款交 AI 按当批参数现制。</span>
+      </div>
+      {% elif gkey == 'samples' %}
+      <div class="banner banner-red mb-3">
+        <span class="text-xs">以下文件印有历史老客户抬头与红色对角水印，下载自动加 <code>[严禁发客户_老客样板]_</code> 前缀，<strong>严禁原件直转新客户</strong>。如需同款版型（如 LegacyClientAlpha 黑白风格），请直接到「版型库」选 <strong>S16</strong> 交 AI 按批重制。</span>
+      </div>
+      {% endif %}
+
+      <div class="grid grid-3">
+        {% for a in gitems %}
+        {% set pblob = (a.title ~ ' ' ~ a.product ~ ' ' ~ a.category ~ ' ' ~ (a.tags|join(' ')))|lower %}
+        <div class="card"
+          x-show="(pdfCat !== 'ref_tds' && pdfCat !== 'samples') || prodFilter === '全部' || {{ pblob|tojson|forceescape }}.includes(prodFilter.toLowerCase()) || (prodFilter === '镁砂' && ({{ pblob|tojson|forceescape }}.includes('dbm') || {{ pblob|tojson|forceescape }}.includes('fm') || {{ pblob|tojson|forceescape }}.includes('ccm') || {{ pblob|tojson|forceescape }}.includes('镁'))) || (prodFilter === '刚玉' && {{ pblob|tojson|forceescape }}.includes('tabular'))"
+          style="display:flex;flex-direction:column;gap:10px;{% if gkey == 'samples' %}border-color:var(--red-border);{% elif gkey == 'ref_tds' %}border-color:#F59E0B66;{% endif %}">
+          <div class="thumb-frame portrait contain" style="position:relative;">
+            <img src="/api/v1/media/preview/pdf_{{ a.asset_id }}?v={{ a.sha256[:10] }}" alt="{{ a.display_name_zh or a.title }}" loading="lazy"
+                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+            <div class="img-fallback-box">
+              <span>预览图暂不可用（未同步/损坏或限流）</span>
+              <button type="button" class="btn btn-sm" onclick="var img=this.parentElement.previousElementSibling;img.src=img.src.split('&r=')[0]+'&r='+Date.now();img.style.display='';this.parentElement.style.display='none';">点击重试</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            {% if a.customer_delivery_hold %}
+            <span class="badge badge-amber">待复核 · 暂禁直发</span>
+            {% elif gkey == 'fixed' %}
+            <span class="badge badge-green">固定通用 · 核市场后复用</span>
+            {% elif gkey == 'eu_reg' %}
+            <span class="badge badge-blue">欧盟法规底本 · 核品级后附</span>
+            {% elif gkey == 'ref_tds' %}
+            <span class="badge badge-amber">基准参考 · 禁直发，须 AI 重制</span>
+            {% else %}
+            <span class="badge badge-red">禁直发 · 老客样板</span>
+            {% endif %}
+            {% if a.category == 'EU_SDS_安全数据表' or ('eu27' in (a.allowed_markets or []) and 'eea_non_eu' in (a.allowed_markets or []) and 'uk_ni' in (a.allowed_markets or [])) %}
+            <span class="badge badge-blue">仅限 EU27 / EEA / 北爱尔兰</span>
+            {% elif '仅限欧盟' in a.market_scope %}
+            <span class="badge badge-blue">仅限欧盟 EU27</span>
+            {% elif '仅限非欧盟' in a.market_scope %}
+            <span class="badge badge-orange">仅限非欧盟</span>
+            {% endif %}
+          </div>
+          <div class="fw-700 text-sm" style="color:var(--text-strong);">{{ a.display_name_zh or a.title }}</div>
+          <div class="text-xs text-muted">{{ a.compliance_note }}</div>
+          {% set is_mkt_restricted = (a.allowed_markets and ('all' not in a.allowed_markets) and ('internal_only' not in a.allowed_markets)) %}
+          {% set is_int_ref = (gkey == 'samples' or gkey == 'ref_tds' or a.customer_delivery_hold) %}
+          {% if is_mkt_restricted %}
+          <div class="mt-1">
+            <input type="text" class="input" list="aceler-market-options"
+                   aria-label="目标市场 {{ a.asset_id }}" x-model="assetMarkets['{{ a.asset_id }}']"
+                   placeholder="输入或选择国家/辖区（如 DE / FR / NO / GB-NIR / US）"
+                   style="min-height:30px;font-size:11.5px;padding:3px 8px;width:100%;">
+          </div>
+          {% endif %}
+          <div class="flex gap-2" style="margin-top:auto;">
+            <button type="button" class="btn btn-sm" style="flex:1;"
+              @click='AcelerUI.openPdfModal({{ (a.display_name_zh or a.title)|tojson }}, "/api/v1/assets/{{ a.asset_id }}/inline", assetDlUrl("{{ a.asset_id }}", {{ "true" if is_mkt_restricted else "false" }}, {{ "true" if is_int_ref else "false" }}))'>
+              {% if gkey == 'samples' %}水印预览{% else %}预览{% endif %}
+            </button>
+            {% if is_mkt_restricted %}
+            <a :href="assetDlUrl('{{ a.asset_id }}', true, {{ 'true' if is_int_ref else 'false' }})" class="btn btn-sm {% if gkey == 'samples' %}btn-red{% elif a.customer_delivery_hold %}btn-amber{% elif gkey == 'fixed' %}btn-primary{% endif %}" style="flex:1;">
+              {% if a.customer_delivery_hold %}内部核查下载{% elif is_int_ref %}下载参考{% else %}下载{% endif %}
+            </a>
+            {% else %}
+            <a href="/api/v1/assets/{{ a.asset_id }}/download{% if is_int_ref %}?purpose=internal_reference{% endif %}" class="btn btn-sm {% if gkey == 'samples' %}btn-red{% elif a.customer_delivery_hold %}btn-amber{% elif gkey == 'fixed' %}btn-primary{% endif %}" style="flex:1;">
+              {% if a.customer_delivery_hold %}内部核查下载{% elif is_int_ref %}下载参考{% else %}下载{% endif %}
+            </a>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Tab 3: Sanitized Photos -->
+  <div x-show="tab === 'photos'" x-cloak>
+    <div class="sub-pills">
+      <span class="text-xs text-dim" style="margin-right:4px;">第 1 步 · 选场景：</span>
+      <button type="button" class="sub-pill" :class="{ active: photoScene === 'product' }" @click="photoScene='product'">产品特写</button>
+      <button type="button" class="sub-pill" :class="{ active: photoScene === 'packaging' }" @click="photoScene='packaging'; photoSub='all'">包装取样</button>
+      <button type="button" class="sub-pill" :class="{ active: photoScene === 'process' }" @click="photoScene='process'; photoSub='all'">工序窑炉</button>
+      <button type="button" class="sub-pill" :class="{ active: photoScene === 'loading' }" @click="photoScene='loading'; photoSub='all'">港口装柜</button>
+      <span class="text-xs text-dim" style="margin-left:auto;">已剥离定位与设备信息 · 预览不计下载配额</span>
+    </div>
+
+    <div x-show="photoScene === 'product'" class="flex flex-wrap gap-2 items-center mb-3" style="padding:0 2px;">
+      <span class="text-xs text-dim">第 2 步 · 细选品类：</span>
+      {% for skey, slabel, scnt in photo_sub_labels %}
+      <button type="button" class="chip-btn" :class="{ active: photoSub === '{{ skey }}' }" @click="photoSub='{{ skey }}'">
+        {{ slabel }} ({{ scnt }})
+      </button>
+      {% endfor %}
+    </div>
+
+    <div class="grid grid-4">
+      {% for p in photos %}
+      <div class="card"
+        x-show="photoScene === '{{ p.category }}' && (photoScene !== 'product' || photoSub === 'all' || photoSub === '{{ p.sub_category or 'other' }}')"
+        style="padding:12px;display:flex;flex-direction:column;gap:8px;{% if p.eu_blocked %}border-color:var(--orange-border);{% endif %}">
+        <div class="thumb-frame">
+          <img src="/api/v1/media/preview/{{ p.media_id }}?v={{ p.preview_ver or '0' }}" alt="{{ p.title }}" loading="lazy"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+          <div class="img-fallback-box">
+            <span>实拍图加载失败或限流</span>
+            <button type="button" class="btn btn-sm" onclick="var img=this.parentElement.previousElementSibling;img.src=img.src.split('?')[0]+'?r='+Date.now();img.style.display='';this.parentElement.style.display='none';">重试</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="mono fw-700 text-xs" style="color:var(--text-strong);">{{ p.code }}</span>
+          {% if p.eu_blocked %}
+          <span class="badge badge-orange">仅非欧盟</span>
+          {% else %}
+          <span class="badge badge-green">全球通用</span>
+          {% endif %}
+        </div>
+        <div class="text-xs text-muted" style="min-height:34px;">{{ p.title }}</div>
+        {% if p.eu_blocked %}
+        <label class="flex items-center gap-2 text-xs" style="color:var(--orange);cursor:pointer;">
+          <input type="checkbox" x-model="nonEuOk['{{ p.media_id }}']"> 确认发往非欧盟
+        </label>
+        <a :href="nonEuOk['{{ p.media_id }}'] ? '/api/v1/media/download/{{ p.media_id }}?confirm_non_eu=1' : '#'"
+           @click="if (!nonEuOk['{{ p.media_id }}']) $event.preventDefault()"
+           :class="nonEuOk['{{ p.media_id }}'] ? 'btn btn-sm btn-primary btn-block' : 'btn btn-sm btn-block'"
+           :style="nonEuOk['{{ p.media_id }}'] ? '' : 'opacity:0.45;cursor:not-allowed;'">
+          下载高清图
+        </a>
+        {% else %}
+        <a href="/api/v1/media/download/{{ p.media_id }}" class="btn btn-sm btn-block">下载高清图</a>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Tab 4: Editable Word / Excel Skeletons (14 files across 5 stages) -->
+  <div x-show="tab === 'templates'" x-cloak>
+    <div class="banner banner-blue mb-3">
+      <span class="text-xs">日常出单推荐优先让 AI 调 <code>aceler-docgen</code> 直出 PDF；当你需要<strong>手工精修</strong>或客户明确索要可编辑 Word / Excel 时，在此下载骨架（自动填入本人名片，转 PDF 前须删除黄色提醒框）。</span>
+    </div>
+    <div class="sub-pills" style="flex-wrap:wrap;">
+      <span class="text-xs text-dim" style="margin-right:4px;">按业务阶段选骨架：</span>
+      {% for gkey, glabel, gitems in template_groups %}
+      <button type="button" class="sub-pill" :class="{ active: tplCat === '{{ gkey }}' }" @click="tplCat = '{{ gkey }}'">
+        {{ glabel }} <span class="tabular" style="opacity:0.75;">({{ gitems|length }})</span>
+      </button>
+      {% endfor %}
+    </div>
+
+    {% for gkey, glabel, gitems in template_groups %}
+    <div x-show="tplCat === '{{ gkey }}'" {% if not loop.first %}x-cloak{% endif %} class="grid grid-2">
+      {% for a in gitems %}
+      <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="thumb-frame portrait contain" style="max-height:220px;">
+          <img src="/api/v1/media/preview/pdf_{{ a.asset_id }}?v={{ a.sha256[:10] }}" alt="{{ a.display_name_zh or a.title }}" loading="lazy"
+               onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+          <div class="img-fallback-box">
+            <span>母版预览暂不可用，可直接下载查看</span>
+            <button type="button" class="btn btn-sm" onclick="var img=this.parentElement.previousElementSibling;img.src=img.src.split('&r=')[0]+'&r='+Date.now();img.style.display='';this.parentElement.style.display='none';">重试</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="badge badge-muted">空白骨架 · 下载自动填本人名片</span>
+          <span class="text-xs text-dim mono">{{ (a.size_bytes / 1024)|round(1) }} KB</span>
+        </div>
+        <div class="fw-700 text-sm" style="color:var(--text-strong);">{{ a.display_name_zh or a.title }}</div>
+        <div class="text-xs text-muted">{{ a.compliance_note }}</div>
+        {% set t_restricted = (a.allowed_markets and ('all' not in a.allowed_markets) and ('internal_only' not in a.allowed_markets)) %}
+        {% set t_internal_only = (a.allowed_markets and ('internal_only' in a.allowed_markets)) %}
+        {% if t_restricted %}
+        <div class="mt-1">
+          <input type="text" class="input" list="aceler-market-options"
+                 aria-label="目标市场 {{ a.asset_id }}" x-model="assetMarkets['{{ a.asset_id }}']"
+                 placeholder="输入或选择国家/辖区（如 DE / FR / NO / GB-NIR / US）"
+                 style="min-height:30px;font-size:11.5px;padding:3px 8px;width:100%;">
+        </div>
+        {% endif %}
+        <div class="flex items-center justify-between gap-2 mt-2" style="margin-top:auto;min-width:0;">
+          <span class="text-xs text-dim mono" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ a.filename }}</span>
+          {% if t_restricted %}
+          <a :href="assetDlUrl('{{ a.asset_id }}', true, false)" class="btn btn-sm btn-primary" style="flex-shrink:0;">下载并填名片</a>
+          {% elif t_internal_only %}
+          <a href="/api/v1/assets/{{ a.asset_id }}/download?purpose=internal_reference" class="btn btn-sm btn-amber" style="flex-shrink:0;">内部下载</a>
+          {% else %}
+          <a href="/api/v1/assets/{{ a.asset_id }}/download" class="btn btn-sm btn-primary" style="flex-shrink:0;">下载并填名片</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Shared real-country datalist for market-restricted assets (EU27, EEA, UK split, Non-EU) -->
+  <datalist id="aceler-market-options">
+    <option value="DE">Germany 德国 (EU27)</option>
+    <option value="FR">France 法国 (EU27)</option>
+    <option value="IT">Italy 意大利 (EU27)</option>
+    <option value="ES">Spain 西班牙 (EU27)</option>
+    <option value="PL">Poland 波兰 (EU27)</option>
+    <option value="NL">Netherlands 荷兰 (EU27)</option>
+    <option value="BE">Belgium 比利时 (EU27)</option>
+    <option value="AT">Austria 奥地利 (EU27)</option>
+    <option value="CZ">Czechia 捷克 (EU27)</option>
+    <option value="SE">Sweden 瑞典 (EU27)</option>
+    <option value="FI">Finland 芬兰 (EU27)</option>
+    <option value="DK">Denmark 丹麦 (EU27)</option>
+    <option value="HU">Hungary 匈牙利 (EU27)</option>
+    <option value="SK">Slovakia 斯洛伐克 (EU27)</option>
+    <option value="SI">Slovenia 斯洛文尼亚 (EU27)</option>
+    <option value="RO">Romania 罗马尼亚 (EU27)</option>
+    <option value="BG">Bulgaria 保加利亚 (EU27)</option>
+    <option value="GR">Greece 希腊 (EU27)</option>
+    <option value="PT">Portugal 葡萄牙 (EU27)</option>
+    <option value="IE">Ireland 爱尔兰 (EU27)</option>
+    <option value="NO">Norway 挪威 (EEA / EU REACH)</option>
+    <option value="IS">Iceland 冰岛 (EEA / EU REACH)</option>
+    <option value="LI">Liechtenstein 列支敦士登 (EEA / EU REACH)</option>
+    <option value="GB-NIR">Northern Ireland 北爱尔兰 (EU REACH)</option>
+    <option value="XI">Northern Ireland 北爱尔兰 XI (EU REACH)</option>
+    <option value="England">England 英格兰 / 大不列颠 (UK REACH)</option>
+    <option value="Scotland">Scotland 苏格兰 / 大不列颠 (UK REACH)</option>
+    <option value="Wales">Wales 威尔士 / 大不列颠 (UK REACH)</option>
+    <option value="GB">GB 英国未分辖区（触发澄清）</option>
+    <option value="UK">UK 英国未分辖区（触发澄清）</option>
+    <option value="US">United States 美国 (Non-EU)</option>
+    <option value="JP">Japan 日本 (Non-EU)</option>
+    <option value="KR">South Korea 韩国 (Non-EU)</option>
+    <option value="BR">Brazil 巴西 (Non-EU)</option>
+    <option value="IN">India 印度 (Non-EU)</option>
+    <option value="TR">Türkiye 土耳其 (Non-EU)</option>
+    <option value="CH">Switzerland 瑞士 (ChemO / Non-EU)</option>
+    <option value="ZA">South Africa 南非 (Non-EU)</option>
+    <option value="AE">UAE 阿联酋 (Non-EU)</option>
+    <option value="BH">Bahrain 巴林 (Non-EU)</option>
+    <option value="NI">Nicaragua 尼加拉瓜 (ISO NI · Non-EU)</option>
+  </datalist>
+</div>
+{% endblock %}

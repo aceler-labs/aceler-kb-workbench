@@ -1,0 +1,563 @@
+{% extends "base.html" %}
+{% block content_class %}content-wide{% endblock %}
+{% block content %}
+<div x-data='{
+  activeTab: "{{ active_tab }}",
+  layout: "{{ layout }}",
+  rightView: "{{ default_right_view }}",
+  seriesIdx: 0,
+  activePt: null,
+  selectedRecord: null,
+  selectRecord(rec) {
+    this.selectedRecord = rec;
+  }
+}'>
+  <!-- Top Discipline + Timezone + Default Layout Reason -->
+  <div class="banner banner-amber mb-2" style="padding:8px 12px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+    <span class="text-xs">
+      <strong>历史依据参考（脱敏 USD / EUR，非市场大盘）：</strong>
+      严禁称历史值为现价或直发客户；正式报价与 CIF 保费必经飞书报价群现核。
+      <span class="text-muted" style="margin-left:6px;">基准：<code>{{ as_of_date }} ({{ as_of_timezone }})</code> · 账本：<code>{{ updated_at or "待同步" }}</code></span>
+    </span>
+    <a href="/app/kb/doc?id=pricing_experience/01_%E6%8A%A5%E4%BB%B7%E8%B0%88%E5%88%A4%E4%B8%8E%E7%89%A9%E6%B5%81%E6%A0%B8%E7%AE%97%E5%AE%9E%E6%88%98%E7%BB%8F%E9%AA%8C" class="btn btn-sm" style="white-space:nowrap;">报价与物流实战经验 →</a>
+  </div>
+
+  <!-- Primary 2-Way Split + A/B/C Layout Switcher -->
+  <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+    <div class="tabs" role="tablist" style="margin-bottom:0;padding-bottom:6px;">
+      <button type="button" class="tab-btn" :class="{ active: activeTab === 'products' }"
+        @click="activeTab = 'products'">
+        ① 产品历史报价依据 <span class="badge badge-gold tabular">{{ total_records }}</span>
+      </button>
+      <button type="button" class="tab-btn" :class="{ active: activeTab === 'freight' }"
+        @click="activeTab = 'freight'">
+        ② 物流线路与目的港费用（7 类）<span class="badge badge-blue tabular">{{ total_freight }}</span>
+      </button>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <span class="text-xs text-dim">{{ default_layout_reason }}（QA 候选推荐）：</span>
+      <div class="sub-pills" style="margin:0;padding:2px;gap:2px;">
+        <button type="button" class="chip-btn" :class="{ active: layout === 'A' }" @click="layout='A'">A · 明细优先</button>
+        <button type="button" class="chip-btn" :class="{ active: layout === 'B' }" @click="layout='B'">B · 走势优先</button>
+        <button type="button" class="chip-btn" :class="{ active: layout === 'C' }" @click="layout='C'">C · 并列查看</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 1: PRODUCTS ==================== -->
+  <div x-show="activeTab === 'products'">
+    <!-- Compact Search & Filter Bar -->
+    <form method="get" action="/app/quotes" class="card mb-2" style="padding:9px 12px;">
+      <input type="hidden" name="tab" value="products">
+      <input type="hidden" name="layout" :value="layout">
+      <div class="flex flex-wrap gap-2 items-center">
+        <input type="text" name="q" value="{{ q }}" class="input" style="flex:1 1 200px;max-width:250px;min-height:36px;font-size:13px;" placeholder="产品/别名（SiC、碳化硅、DBM）">
+        <input type="text" name="region" value="{{ '' if selected_region == '全部' else selected_region }}" class="input" style="flex:1 1 170px;max-width:210px;min-height:36px;font-size:13px;" placeholder="区域/港口（EU27、Europe、汉堡）">
+        <select name="record_nature" class="input" style="max-width:175px;min-height:36px;font-size:13px;">
+          <option value="all" {% if selected_record_nature == 'all' %}selected{% endif %}>全部记录性质</option>
+          <option value="historical_quote_record" {% if selected_record_nature in ('historical_quote_record', 'historical_outbound_quote') %}selected{% endif %}>历史报价记录</option>
+          <option value="revised_quote_record" {% if selected_record_nature in ('revised_quote_record', 'revised_quote') %}selected{% endif %}>修订报价记录</option>
+          <option value="internal_estimate" {% if selected_record_nature == 'internal_estimate' %}selected{% endif %}>内部测算/参考区间</option>
+          <option value="buyer_target" {% if selected_record_nature == 'buyer_target' %}selected{% endif %}>买方目标价</option>
+          <option value="legacy_fx_lesson" {% if selected_record_nature == 'legacy_fx_lesson' %}selected{% endif %}>历史教训（勿复用）</option>
+        </select>
+        <select name="incoterm" class="input" style="max-width:116px;min-height:36px;font-size:13px;">
+          <option value="ALL" {% if selected_incoterm == 'ALL' %}selected{% endif %}>全部术语</option>
+          <option value="FOB" {% if selected_incoterm == 'FOB' %}selected{% endif %}>FOB</option>
+          <option value="CIF" {% if selected_incoterm == 'CIF' %}selected{% endif %}>CIF</option>
+          <option value="CFR" {% if selected_incoterm == 'CFR' %}selected{% endif %}>CFR</option>
+          <option value="EXW" {% if selected_incoterm == 'EXW' %}selected{% endif %}>EXW</option>
+          <option value="DDP" {% if selected_incoterm == 'DDP' %}selected{% endif %}>DDP</option>
+        </select>
+        <input type="text" name="packaging" value="{{ selected_packaging or '' }}" class="input" style="flex:0 1 135px;max-width:150px;min-height:36px;font-size:13px;" placeholder="包装（吨包/25kg）">
+        <input type="text" name="tonnage" value="{{ selected_tonnage or '' }}" class="input" style="flex:0 1 118px;max-width:130px;min-height:36px;font-size:13px;" placeholder="吨重（25MT）">
+        <label class="flex items-center gap-1 text-xs text-muted" style="cursor:pointer;">
+          <input type="checkbox" name="fresh_only" value="1" {% if fresh_only %}checked{% endif %}> 仅30天内
+        </label>
+        <button type="submit" class="btn btn-sm btn-primary">查询</button>
+        <a href="/app/quotes?tab=products" class="btn btn-sm btn-ghost">重置</a>
+      </div>
+      {% if match_notes %}
+      <div class="mt-2 flex flex-col gap-1">
+        {% for note in match_notes %}
+        <div class="text-xs" style="color:var(--amber);">ℹ️ {{ note }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </form>
+
+    <!-- Layout Container: A (table first) / B (chart first) / C (side-by-side desktop, chart ABOVE THE FOLD) -->
+    <div class="quotes-layout" :class="'quotes-layout-' + layout.toLowerCase()">
+
+      <!-- RIGHT PANEL: Practical Historical Reference Anchor Cards (default when 0 multi-date lines) OR 9-Dim Chart -->
+      <div class="card quotes-panel quotes-panel-chart">
+        <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
+          <div style="min-width:0;">
+            <strong style="font-size:14px;color:var(--navy);">历史参照速查（9 维跨记录可比 + 方案绑定校验）</strong>
+            <div class="text-xs text-muted" style="line-height:1.35;">无真实同口径多期数据时不画趋势线 · 跨规格独立锚点仅作人工对照 · ○空心=未证实外发</div>
+          </div>
+          <div class="sub-pills" style="margin:0;padding:2px;gap:2px;">
+            <button type="button" class="chip-btn" :class="{ active: rightView === 'anchors' }" @click="rightView='anchors'">参考锚点卡</button>
+            <button type="button" class="chip-btn" :class="{ active: rightView === 'chart' }" @click="rightView='chart'">坐标图 ({{ comparable_charts|length }})</button>
+          </div>
+        </div>
+
+        <!-- VIEW 1: Product-grouped Reference Anchor Cards (Codex #2 practical business view!) -->
+        <div x-show="rightView === 'anchors'">
+          {% if not has_multi_date_series %}
+          <div class="banner banner-blue mb-2" style="padding:5px 9px;">
+            <span class="text-xs">当前筛选结果中真实同口径双点对照 = <strong>0</strong>、多点趋势 = <strong>0</strong>。按产品分组展示跨规格历史参考锚点，点任意条目可查看该笔报价全部价格方案（绝不混连异口径数据）。</span>
+          </div>
+          {% endif %}
+          {% if reference_boards %}
+          <div class="text-xs text-dim mb-1">当前展示前 {{ [reference_boards|length, 6]|min }} / {{ reference_boards|length }} 个产品分组</div>
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;padding-right:2px;">
+            {% for b in reference_boards[:6] %}
+            <div style="border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:#fcfdff;">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <strong class="text-xs" style="color:var(--navy);">{{ b.label }}</strong>
+                <span class="text-xs text-dim">前 {{ b["items"]|length }}/{{ b.count }} 条 · 最新 {{ b.latest_date }}</span>
+              </div>
+              {% for it in b["items"] %}
+              <div @click="selectedRecord = {{ it|tojson|forceescape }}; activePt = null"
+                   style="cursor:pointer;padding:4px 6px;border-radius:6px;border-top:1px dashed #e2e8f0;font-size:11.5px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"
+                   :style="selectedRecord && selectedRecord.id === '{{ it.id }}' ? 'background:#eef4fb;' : ''">
+                <div style="min-width:0;">
+                  <div class="flex items-center gap-1 flex-wrap">
+                    <span class="mono fw-700" style="color:var(--text-strong);">{{ it.date }}</span>
+                    <span class="badge {% if it.record_nature == 'buyer_target' %}badge-orange{% elif it.record_nature == 'internal_estimate' %}badge-blue{% elif it.record_nature == 'legacy_fx_lesson' %}badge-red{% else %}badge-muted{% endif %}" style="font-size:10px;padding:1px 5px;">{{ it.record_nature_label }}</span>
+                    {% if it.stale_level == 'expired_by_validity' %}<span class="badge badge-red" style="font-size:10px;padding:1px 5px;">已过期</span>{% elif it.stale_level == 'fresh' %}<span class="badge badge-green" style="font-size:10px;padding:1px 5px;">14天内</span>{% endif %}
+                  </div>
+                  <div class="text-muted">{{ it.grade_spec }}</div>
+                  <div class="text-xs text-dim">{{ it.origin_port_label_zh }}→{{ it.dest_port_label_zh }} · {{ it.tonnage_label_zh }} · {{ it.packaging_label_zh }}{% if it.customer_feedback_status != 'none' %} · <strong style="color:#c2410c;">{{ it.customer_feedback_label }}</strong>{% endif %}</div>
+                </div>
+                <div style="white-space:nowrap;text-align:right;flex-shrink:0;">
+                  <strong style="color:var(--navy);">{{ it.display_incoterm }} {{ it.display_price_label }}</strong>
+                  <div class="text-xs text-dim">{{ it.id }}</div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="text-sm text-muted" style="padding:14px 0;">当前筛选暂无可用历史参考锚点。</div>
+          {% endif %}
+        </div>
+
+        <!-- VIEW 2: Strict 9-Dim Comparable SVG Chart -->
+        <div x-show="rightView === 'chart'" x-cloak>
+        {% if comparable_charts %}
+        {% set ns = namespace(trend_count=0, comp_count=0, anchor_count=0) %}
+        {% for ch in comparable_charts %}
+          {% if ch.series_kind == 'comparable_trend' %}{% set ns.trend_count = ns.trend_count + 1 %}
+          {% elif ch.series_kind == 'historical_comparison' %}{% set ns.comp_count = ns.comp_count + 1 %}
+          {% else %}{% set ns.anchor_count = ns.anchor_count + 1 %}{% endif %}
+        {% endfor %}
+
+        <!-- Single-row compact dropdown lifts SVG chart right into the 1440x900 initial viewport! -->
+        <div class="mb-2">
+          <label for="series-picker" class="text-xs text-dim" style="display:block;margin-bottom:3px;">
+            切换可比组（趋势 {{ ns.trend_count }} / 2点对照 {{ ns.comp_count }} / 单期锚点 {{ ns.anchor_count }}）：
+          </label>
+          <select id="series-picker" class="input" style="min-height:36px;font-size:12.5px;"
+                  @change="seriesIdx = parseInt($event.target.value, 10); activePt = null">
+            {% if ns.trend_count > 0 %}
+            <optgroup label="同口径趋势（≥3 期不同日期，实线）">
+              {% for ch in comparable_charts %}{% if ch.series_kind == 'comparable_trend' %}
+              <option value="{{ loop.index0 }}" :selected="seriesIdx === {{ loop.index0 }}">{{ ch.label }} · {{ ch.meta }} ({{ ch.distinct_date_count }}日/{{ ch.point_count }}点)</option>
+              {% endif %}{% endfor %}
+            </optgroup>
+            {% endif %}
+            {% if ns.comp_count > 0 %}
+            <optgroup label="同口径 2 点历史对照（非趋势，虚线）">
+              {% for ch in comparable_charts %}{% if ch.series_kind == 'historical_comparison' %}
+              <option value="{{ loop.index0 }}" :selected="seriesIdx === {{ loop.index0 }}">{{ ch.label }} · {{ ch.meta }} (2日对照)</option>
+              {% endif %}{% endfor %}
+            </optgroup>
+            {% endif %}
+            {% if ns.anchor_count > 0 %}
+            <optgroup label="单期历史锚点（1 期，不连线）">
+              {% for ch in comparable_charts %}{% if ch.series_kind == 'historical_anchor' %}
+              <option value="{{ loop.index0 }}" :selected="seriesIdx === {{ loop.index0 }}">{{ ch.label }} · {{ ch.meta }} ({{ ch.point_count }}点)</option>
+              {% endif %}{% endfor %}
+            </optgroup>
+            {% endif %}
+          </select>
+        </div>
+
+        {% for ch in comparable_charts %}
+        <div x-show="seriesIdx === {{ loop.index0 }}" {% if not loop.first %}x-cloak{% endif %}>
+          <div class="flex items-center justify-between flex-wrap gap-1 mb-1">
+            <div class="text-xs fw-700" style="color:var(--text-strong);">{{ ch.label }} <span class="badge {% if ch.is_trend %}badge-green{% elif ch.series_kind == 'historical_comparison' %}badge-amber{% else %}badge-muted{% endif %}" style="margin-left:4px;">{{ ch.series_kind_label }}</span></div>
+            <div class="text-xs text-dim">{{ ch.date_range }} · {{ ch.distinct_date_count }}日/{{ ch.point_count }}点</div>
+          </div>
+          <div class="text-xs text-dim mb-2">{{ ch.meta }}</div>
+          {% if ch.line_note %}
+          <div class="banner banner-blue mb-2" style="padding:5px 9px;">
+            <span class="text-xs">{{ ch.line_note }}</span>
+          </div>
+          {% endif %}
+          <div class="chart-stage">
+            <svg viewBox="0 0 760 248" class="v6-chart-svg" role="img" aria-label="{{ ch.label }} 同口径历史对照图">
+              {% for yt in ch.y_ticks %}
+              <line x1="64" y1="{{ yt.y }}" x2="720" y2="{{ yt.y }}" stroke="#e2e8f0" stroke-dasharray="3,3" stroke-width="1"></line>
+              <text x="56" y="{{ yt.y + 4 }}" text-anchor="end" font-size="12" fill="#64748b">{{ yt.label }}</text>
+              {% endfor %}
+              <line x1="64" y1="218" x2="720" y2="218" stroke="#cbd5e1" stroke-width="1.2"></line>
+              {% for xt in ch.x_ticks %}
+              <text x="{{ xt.x }}" y="238" text-anchor="middle" font-size="11.5" fill="#64748b">{{ xt.label }}</text>
+              {% endfor %}
+              {% if ch.has_line %}
+              <polyline fill="none" stroke="{{ ch.color }}" stroke-width="2.4" {% if not ch.is_trend %}stroke-dasharray="6,4"{% endif %} stroke-linecap="round" stroke-linejoin="round" points="{{ ch.polyline }}"></polyline>
+              {% endif %}
+              {% for pt in ch.points %}
+              <g class="chart-pt"
+                 @click="activePt = {{ pt|tojson|forceescape }}; selectedRecord = {{ pt|tojson|forceescape }}"
+                 @mouseenter="activePt = {{ pt|tojson|forceescape }}">
+                <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="13" fill="transparent"></circle>
+                {% if pt.send_confirmed %}
+                <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="5.5" fill="{{ pt.color }}" stroke="#fff" stroke-width="2"></circle>
+                {% else %}
+                <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="5.5" fill="#ffffff" stroke="{{ pt.color }}" stroke-width="2.5"></circle>
+                {% endif %}
+                <text x="{{ pt.x }}" y="{{ pt.y - 11 }}" text-anchor="middle" font-size="11.5" font-weight="700" fill="{{ pt.color }}" style="pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:3px;">{{ pt.price_label }}</text>
+              </g>
+              {% endfor %}
+            </svg>
+          </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="text-sm text-muted" style="padding:18px 0;">当前筛选条件下暂无满足 9 维可比条件的实盘报价点。</div>
+        {% endif %}
+        </div>
+
+        <!-- Shared Traceable Detail Card (works from Anchor Card, Table Row, OR SVG Dot!) -->
+        <div x-show="activePt || selectedRecord" x-cloak class="mt-2" style="background:var(--bg);border:1px solid var(--navy-border);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.5;">
+          <template x-if="activePt || selectedRecord">
+            <div>
+              <div class="flex flex-wrap gap-2 items-center mb-1">
+                <strong class="mono" x-text="(activePt || selectedRecord).id"></strong>
+                <span x-text="(activePt || selectedRecord).date"></span>
+                <strong style="color:var(--navy);" x-text="(activePt || selectedRecord).price_label || (((activePt || selectedRecord).display_incoterm || '') + ' ' + ((activePt || selectedRecord).display_price_label || ('$' + ((activePt || selectedRecord).price_usd_mt || ''))))"></strong>
+                <span class="badge badge-muted" x-text="(activePt || selectedRecord).nature || (activePt || selectedRecord).record_nature_label"></span>
+                <span class="badge badge-unverified" x-text="(activePt || selectedRecord).outbound_stage_label || (activePt || selectedRecord).send_status_label || '群内历史记录（发送待查）'"></span>
+                <template x-if="(activePt || selectedRecord).customer_feedback_status && (activePt || selectedRecord).customer_feedback_status !== 'none'">
+                  <span class="badge badge-orange" x-text="(activePt || selectedRecord).customer_feedback_label"></span>
+                </template>
+              </div>
+              <div x-text="(activePt || selectedRecord).detail || (activePt || selectedRecord).price_detail"></div>
+              <div class="text-muted">
+                活动方案：<code x-text="(activePt || selectedRecord).active_price_option_id || (activePt || selectedRecord).selected_price_option_id || '-'"></code>
+                <span x-show="(activePt || selectedRecord).parent_selected_price_option_id && (activePt || selectedRecord).active_price_option_id && (activePt || selectedRecord).active_price_option_id !== (activePt || selectedRecord).parent_selected_price_option_id" class="text-xs text-dim">
+                  （原主方案：<code x-text="(activePt || selectedRecord).parent_selected_price_option_id"></code>）
+                </span>
+                · 规格键：<code x-text="(activePt || selectedRecord).exact_spec_key || '-'"></code>
+                · 吨位：<span x-text="(activePt || selectedRecord).tonnage_label_zh || (activePt || selectedRecord).tonnage_class || (activePt || selectedRecord).tonnage_basis || '-'"></span>
+              </div>
+              <div class="text-muted">
+                起运→目的：<span x-text="((activePt || selectedRecord).origin_port_label_zh || (activePt || selectedRecord).origin_port || (activePt || selectedRecord).origin_port_norm || '-') + ' → ' + ((activePt || selectedRecord).dest_port_label_zh || (activePt || selectedRecord).dest_port || (activePt || selectedRecord).dest_market_or_port_norm || '-')"></span>
+                · 包装：<span x-text="(activePt || selectedRecord).packaging_label_zh || (activePt || selectedRecord).packaging || (activePt || selectedRecord).packaging_norm || '-'"></span>
+                · 保险：<span x-text="(activePt || selectedRecord).display_insurance_label || (activePt || selectedRecord).insurance || (activePt || selectedRecord).insurance_status_label"></span>
+              </div>
+              <template x-if="(activePt || selectedRecord).display_options_summary_zh">
+                <div class="text-xs" style="color:var(--navy);margin-top:2px;">匹配方案对照：<span x-text="(activePt || selectedRecord).display_options_summary_zh"></span></div>
+              </template>
+              <div class="text-muted">
+                来源：<code x-text="(activePt || selectedRecord).source_ref"></code>
+              </div>
+              <template x-if="((activePt || selectedRecord).price_options || []).length > 1">
+                <div class="mt-1" style="border-top:1px dashed #cbd5e1;padding-top:4px;">
+                  <div class="fw-700 text-xs" style="color:var(--navy);margin-bottom:2px;">全部拆出价格方案（防混看 FOB/CIF/多港）：</div>
+                  <template x-for="opt in (activePt || selectedRecord).price_options" :key="opt.option_id">
+                    <div class="text-xs" style="padding:1px 0;" :style="opt.option_id === ((activePt || selectedRecord).active_price_option_id || (activePt || selectedRecord).selected_price_option_id) ? 'color:var(--navy);font-weight:700;' : 'color:#475569;'">
+                      <span x-text="opt.option_id === ((activePt || selectedRecord).active_price_option_id || (activePt || selectedRecord).selected_price_option_id) ? '▶ [当前绑定] ' : (opt.option_id === (activePt || selectedRecord).parent_selected_price_option_id ? '★ [原主方案] ' : '· ')"></span>
+                      <code x-text="opt.option_id"></code>:
+                      <span x-text="opt.term"></span>
+                      <span x-text="opt.dest_port ? ('→ ' + opt.dest_port) : opt.origin_port"></span>
+                      | <span x-text="opt.spec"></span>
+                      | <span x-text="(opt.currency === 'EUR' ? '€' : '$') + (opt.amount_range ? (opt.amount_range + (opt.amount ? (' [代表' + opt.amount + ']') : '')) : opt.amount)"></span>
+                      <span x-text="(opt.insurance_label || opt.insurance) ? (' (' + (opt.insurance_label || opt.insurance) + ')') : ''"></span>
+                    </div>
+                  </template>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+
+        {% if excluded_from_chart %}
+        <details class="quotes-anchor-details mt-2">
+          <summary>为何部分记录未入 9 维可比图？（共 {{ excluded_from_chart|length }} 条已隔离至明细表）</summary>
+          <div class="mt-2" style="max-height:160px;overflow-y:auto;font-size:11.5px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;">
+            {% for ex in excluded_from_chart %}
+            <div style="padding:3px 0;border-bottom:1px dashed #e2e8f0;">
+              <code class="mono">{{ ex.id }}</code> ({{ ex.date }}) · {{ ex.reason }}
+            </div>
+            {% endfor %}
+          </div>
+        </details>
+        {% endif %}
+      </div>
+
+      <!-- DETAILS TABLE PANEL (full traceability + insurance + click-to-inspect!) -->
+      <div class="card quotes-panel quotes-panel-table" style="padding:12px 14px;">
+        <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+          <strong style="font-size:14px;color:var(--navy);">历史报价依据明细（共 {{ products_meta.total }} 条 · 当前显示 {{ records|length }} 条）</strong>
+          <span class="text-xs text-muted">点行查完整条件 · 状态码：<code>{{ match_status }}</code></span>
+        </div>
+
+        {% if records %}
+        <div class="table-scroll">
+          <table class="data-table quotes-main-table">
+            <colgroup>
+              <col style="width:15%;">
+              <col style="width:22%;">
+              <col style="width:24%;">
+              <col style="width:25%;">
+              <col style="width:14%;">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>日期 / ID</th>
+                <th>产品 / 品级 / 装量</th>
+                <th>性质 / 状态</th>
+                <th>区域 / 价格 / 保险</th>
+                <th>时效</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in records %}
+              <tr class="row-clickable"
+                  :class="{ 'row-selected': selectedRecord && selectedRecord.id === '{{ r.id }}' }"
+                  @click="selectedRecord = {{ r|tojson|forceescape }}; activePt = null">
+                <td class="mono m-col-date">
+                  <div style="white-space:nowrap;">{{ r.date }}</div>
+                  <div class="text-xs text-dim" style="word-break:break-all;line-height:1.25;">{{ r.id }}</div>
+                </td>
+                <td>
+                  <div class="fw-700" style="color:var(--text-strong);">{{ r.product }}</div>
+                  <div class="text-xs text-muted">{{ r.grade_spec }}</div>
+                  <div class="text-xs text-dim">{{ r.origin_port_label_zh }} · {{ r.packaging_label_zh }} · {{ r.tonnage_label_zh }}</div>
+                </td>
+                <td>
+                  {% if r.record_nature == 'buyer_target' %}
+                  <span class="badge badge-orange">{{ r.record_nature_label }}</span>
+                  {% elif r.record_nature == 'internal_estimate' %}
+                  <span class="badge badge-blue">{{ r.record_nature_label }}</span>
+                  {% elif r.record_nature == 'legacy_fx_lesson' %}
+                  <span class="badge badge-red">{{ r.record_nature_label }}</span>
+                  {% elif r.record_nature == 'revised_quote' %}
+                  <span class="badge badge-gold">{{ r.record_nature_label }}</span>
+                  {% else %}
+                  <span class="badge badge-muted">{{ r.record_nature_label }}</span>
+                  {% endif %}
+                  <div class="text-xs text-dim" style="margin-top:2px;">
+                    {% if r.send_confirmed %}
+                    <span class="badge badge-green">{{ r.outbound_stage_label }}</span>
+                    {% else %}
+                    <span class="badge badge-unverified">{{ r.outbound_stage_label }}</span>
+                    {% endif %}
+                  </div>
+                  {% if r.customer_feedback_status and r.customer_feedback_status != 'none' %}
+                  <div class="text-xs" style="margin-top:2px;">
+                    <span class="badge badge-orange">{{ r.customer_feedback_label }}</span>
+                  </div>
+                  {% endif %}
+                  {% if r.relation_type == 'spec_change_downgrade' %}<div class="text-xs" style="color:var(--amber);">换规格 {{ r.related_quote_id }}</div>{% endif %}
+                  {% if r.relation_type in ('multi_size_parent', 'split_from_multi_size') %}<div class="text-xs" style="color:var(--navy);">分段 {{ r.related_quote_id }}</div>{% endif %}
+                  {% if r.relation_type == 'separate_later_quote' %}<div class="text-xs text-dim">别案 {{ r.related_quote_id }}</div>{% endif %}
+                </td>
+                <td>
+                  <div class="text-xs fw-700" style="color:var(--text-strong);">{{ r.region }} <span class="text-dim" style="font-weight:400;">· {{ r.origin_port_label_zh }}→{{ r.dest_port_label_zh }}</span></div>
+                  <div class="text-xs fw-700" style="margin-top:2px;color:var(--navy);">{{ r.display_incoterm }} {{ r.display_price_label }} <span class="text-dim" style="font-weight:400;">{{ r.display_unit }}</span></div>
+                  {% if r.active_price_option_id %}<div class="text-xs text-dim">活动方案：<code>{{ r.active_price_option_id }}</code>{% if r.parent_selected_price_option_id and r.active_price_option_id != r.parent_selected_price_option_id %}（原主：<code>{{ r.parent_selected_price_option_id }}</code>）{% endif %}</div>{% endif %}
+                  {% if r.matched_option_count > 1 and r.display_options_summary_zh %}<div class="text-xs" style="color:var(--navy);margin-top:1px;">{{ r.display_options_summary_zh }}</div>{% endif %}
+                  {% if r.fx_converted %}<div class="text-xs" style="color:var(--amber);">含折算（移出折线）</div>{% endif %}
+                  <div class="text-xs" style="margin-top:2px;">
+                    {% if r.display_insurance_status == 'included_icc_c_110' %}
+                    <span class="badge badge-green">已含 ICC(C) 110%</span>
+                    {% elif r.display_insurance_status == 'ddp_contract_insurance' %}
+                    <span class="badge badge-blue">DDP 另核保</span>
+                    {% elif r.display_insurance_status == 'cfr_buyer_insurance' %}
+                    <span class="badge badge-amber">CFR 不含险</span>
+                    {% elif r.display_insurance_status == 'verify_before_cif' %}
+                    <span class="badge badge-amber">CIF 前须核保</span>
+                    {% else %}
+                    <span class="text-muted">纯 FOB/EXW</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td class="m-col-expiry" style="white-space:nowrap;">
+                  {% if r.stale_level == 'date_anomaly_review' %}
+                  <span class="badge badge-red">日期异常待核</span>
+                  {% elif r.stale_level == 'expired_by_validity' %}
+                  <span class="badge badge-red">过期重核</span>
+                  {% elif r.stale_level == 'fresh' %}
+                  <span class="badge badge-green">14天内</span>
+                  {% elif r.stale_level == 'warn_yellow' %}
+                  <span class="badge badge-amber">超14天</span>
+                  {% else %}
+                  <span class="badge badge-muted">归档({{ r.age_days }}d)</span>
+                  {% endif %}
+                  {% if r.valid_until %}<div class="text-xs text-dim">至 {{ r.valid_until }}</div>{% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if products_pagination and products_pagination.total_pages > 1 %}
+        <div class="flex items-center justify-between flex-wrap gap-2 mt-2 text-xs">
+          <span class="text-muted">第 {{ products_pagination.page }} / {{ products_pagination.total_pages }} 页（显示第 {{ products_pagination.show_from }}–{{ products_pagination.show_to }} / {{ products_meta.total }} 条）</span>
+          <div class="flex gap-1">
+            {% if products_pagination.has_prev %}
+            <a class="btn btn-sm btn-ghost" href="/app/quotes?tab=products&layout={{ layout }}&q={{ q|urlencode }}&region={{ ('' if selected_region == '全部' else selected_region)|urlencode }}&record_nature={{ selected_record_nature|urlencode }}&incoterm={{ selected_incoterm|urlencode }}&fresh_only={{ 1 if fresh_only else 0 }}&offset={{ products_pagination.prev_offset }}&limit={{ products_meta.limit }}">← 上一页</a>
+            {% endif %}
+            {% if products_pagination.has_next %}
+            <a class="btn btn-sm btn-ghost" href="/app/quotes?tab=products&layout={{ layout }}&q={{ q|urlencode }}&region={{ ('' if selected_region == '全部' else selected_region)|urlencode }}&record_nature={{ selected_record_nature|urlencode }}&incoterm={{ selected_incoterm|urlencode }}&fresh_only={{ 1 if fresh_only else 0 }}&offset={{ products_pagination.next_offset }}&limit={{ products_meta.limit }}">下一页 →</a>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
+        {% else %}
+        <div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">
+          无匹配产品历史记录。已收录区域：{{ available_regions|join('、') }}。
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 2: FREIGHT (7 MODES, COMPACT FIRST SCREEN) ==================== -->
+  <div x-show="activeTab === 'freight'" x-cloak class="freight-compact">
+    {% if fcl_route_bars %}
+    <div class="card mb-2" style="padding:6px 12px;margin-bottom:6px;">
+      <div class="flex items-center justify-between flex-wrap gap-2" style="margin-bottom:3px;">
+        <strong style="font-size:13px;color:var(--navy);">主要 20'GP 整柜历史参考（USD / 柜，非连续走势）</strong>
+        <span class="text-xs text-muted">虚线灰条=已过核价有效期（需重核） · 灰色条=反推/待核 · 蓝色条=截止日未到</span>
+      </div>
+      <div class="fcl-bar-grid">
+        {% for bar in fcl_route_bars %}
+        <div class="fcl-bar-row">
+          <div class="fcl-bar-label" title="{{ bar.origin }} → {{ bar.route }} | {{ bar.stale_label }}">{{ bar.route }} <span class="text-xs text-dim">{{ bar.date }}</span>{% if bar.valid_expired %} <span class="badge badge-red" style="font-size:9.5px;padding:0 4px;">已过期</span>{% endif %}</div>
+          <div class="fcl-bar-track"><div class="fcl-bar-fill {% if bar.valid_expired %}expired{% elif bar.is_hist %}hist{% endif %}" style="width:{{ bar.pct }}%;"></div></div>
+          <div class="fcl-bar-val tabular" title="截止 {{ bar.valid_until or '未明' }}">{{ bar.usd_label }}{% if bar.valid_until %}<div class="text-xs text-dim" style="font-weight:400;font-size:9.5px;">至{{ bar.valid_until[5:] }}</div>{% endif %}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card mb-2" style="padding:6px 10px;margin-bottom:6px;">
+      <form method="get" action="/app/quotes" class="flex flex-wrap gap-2 items-center" style="margin-bottom:5px;">
+        <input type="hidden" name="tab" value="freight">
+        <input type="hidden" name="shipping_mode" value="{{ selected_shipping_mode }}">
+        <input type="hidden" name="layout" :value="layout">
+        <input type="text" name="freight_q" value="{{ freight_q }}" class="input" style="flex:1 1 220px;max-width:300px;min-height:30px;padding:3px 8px;font-size:12px;" placeholder="起运港 / 目的港 / 国家 / CIFFO（Mundra、汉堡、Koper、示例港）">
+        <label class="flex items-center gap-1 text-xs text-muted" style="cursor:pointer;">
+          <input type="checkbox" name="fresh_only" value="1" {% if fresh_only %}checked{% endif %}> 仅30天内
+        </label>
+        <button type="submit" class="btn btn-sm btn-primary" style="min-height:30px;padding:3px 10px;">搜路线</button>
+        <a href="/app/quotes?tab=freight&layout={{ layout }}" class="btn btn-sm btn-ghost" style="min-height:30px;padding:3px 10px;">重置</a>
+        {% if freight_q %}<span class="text-xs text-muted">已筛关键字：<code>{{ freight_q }}</code>（{{ freight_meta.total }} 条）</span>{% endif %}
+      </form>
+      <div class="flex flex-wrap gap-1 items-center">
+        <span class="text-xs fw-700 text-muted">7 类物流筛选：</span>
+        {% for m in shipping_modes %}
+        <a href="/app/quotes?tab=freight&shipping_mode={{ m.key }}&freight_q={{ freight_q|urlencode }}&fresh_only={{ 1 if fresh_only else 0 }}&layout={{ layout }}"
+           class="sub-pill {% if (selected_shipping_mode == m.key) or (selected_shipping_mode == '全部' and m.key == '全部') %}active{% endif %}"
+           style="padding:3px 9px;font-size:11.5px;">
+          {{ m.label }} <span class="tabular">({{ m.count }})</span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card mb-3" style="padding:10px 12px;">
+      <div class="flex items-center justify-between flex-wrap gap-2" style="margin-bottom:5px;">
+        <strong style="font-size:14px;color:var(--navy);">物流线路与目的港费用明细（当前 {{ freight_meta.total }} / {{ total_freight }} 条{% if freight_pagination and freight_pagination.total_pages > 1 %} · 第 {{ freight_pagination.page }}/{{ freight_pagination.total_pages }} 页{% endif %}）</strong>
+        <span class="text-xs text-muted">海运默认不含货运险（CIF 须另核 ICC(C)）；空运/快递/铁运按对应口径现核。</span>
+      </div>
+      {% if freight_lanes %}
+      <div class="table-scroll">
+        <table class="data-table freight-table" style="font-size:11.5px;min-width:680px;">
+          <thead>
+            <tr>
+              <th>询价日 / 来源 ID</th>
+              <th>分类 / 性质</th>
+              <th>起运 → 目的</th>
+              <th>计费口径与价格</th>
+              <th>含费 / 保险边界</th>
+              <th>装量 / MOQ</th>
+              <th>时效</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for f in freight_lanes %}
+            <tr>
+              <td class="mono" style="white-space:nowrap;">
+                <div>{{ f.quote_date }}</div>
+                <div class="text-xs text-dim">{{ f.id }}</div>
+              </td>
+              <td>
+                <span class="badge {% if f.is_rejected %}badge-red{% else %}badge-blue{% endif %}">{{ f.shipping_mode_label }}</span>
+                <div class="text-xs text-muted" style="margin-top:2px;">{% if f.is_rejected %}<strong style="color:#b91c1c;">已否决方案</strong> · {% endif %}{{ f.status_label_zh or f.record_kind_label }}</div>
+              </td>
+              <td>
+                <div class="fw-700" style="color:var(--text-strong);">{{ f.origin_port }} → {{ f.dest_region }}</div>
+                <div class="text-xs text-muted">{{ f.container_type }} · <code>{{ f.lane_key }}</code></div>
+              </td>
+              <td>
+                <div>{{ f.price_display or f.usd_per_container or '无固定报价' }}</div>
+                <div class="text-xs text-dim">{{ f.unit_basis }} · {{ f.currency }}</div>
+                {% if f.per_mt_breakdown %}
+                <div class="text-xs" style="color:var(--navy);">{% for b in f.per_mt_breakdown %}{{ b.tonnage_mt }}MT: <strong>${{ "%.2f"|format(b.usd_per_mt) }}</strong>{% if not loop.last %} / {% endif %}{% endfor %}</div>
+                {% endif %}
+                {% if f.fee_breakdown %}
+                <div class="text-xs" style="color:var(--navy);">明细 €{{ f.fee_breakdown.base_dest_eur }} + THC €{{ f.fee_breakdown.thc_eur }} = <strong>€{{ f.fee_breakdown.total_eur_est or f.fee_breakdown.total_excl_trucking_eur }}</strong>（估算，不含拖车/海运/保险，防重计）</div>
+                {% endif %}
+              </td>
+              <td class="text-xs text-muted">{{ f.fee_scope }}</td>
+              <td class="text-xs">{{ f.load_or_moq or '未限定' }}</td>
+              <td style="white-space:nowrap;">
+                {% if f.stale_level == 'date_anomaly_review' %}
+                <span class="badge badge-red">日期异常待核</span>
+                {% elif f.stale_level == 'expired_by_validity' %}
+                <span class="badge badge-red">过效期·重核</span>
+                {% elif f.stale_level == 'fresh' %}
+                <span class="badge badge-green">14天内参考</span>
+                {% elif f.stale_level == 'warn_yellow' %}
+                <span class="badge badge-amber">超14天·现核</span>
+                {% else %}
+                <span class="badge badge-muted">归档({{ f.age_days }}天)</span>
+                {% endif %}
+                {% if f.valid_until %}<div class="text-xs text-dim">效至 {{ f.valid_until }}</div>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if freight_pagination and freight_pagination.total_pages > 1 %}
+      <div class="flex items-center justify-between flex-wrap gap-2 mt-2 text-xs">
+        <span class="text-muted">第 {{ freight_pagination.page }} / {{ freight_pagination.total_pages }} 页（显示第 {{ freight_pagination.show_from }}–{{ freight_pagination.show_to }} / {{ freight_meta.total }} 条）</span>
+        <div class="flex gap-1">
+          {% if freight_pagination.has_prev %}
+          <a class="btn btn-sm btn-ghost" href="/app/quotes?tab=freight&layout={{ layout }}&shipping_mode={{ selected_shipping_mode|urlencode }}&freight_q={{ freight_q|urlencode }}&fresh_only={{ 1 if fresh_only else 0 }}&offset={{ freight_pagination.prev_offset }}&limit={{ freight_meta.limit }}">← 上一页</a>
+          {% endif %}
+          {% if freight_pagination.has_next %}
+          <a class="btn btn-sm btn-ghost" href="/app/quotes?tab=freight&layout={{ layout }}&shipping_mode={{ selected_shipping_mode|urlencode }}&freight_q={{ freight_q|urlencode }}&fresh_only={{ 1 if fresh_only else 0 }}&offset={{ freight_pagination.next_offset }}&limit={{ freight_meta.limit }}">下一页 →</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="text-sm text-muted" style="padding:18px;text-align:center;">当前物流筛选无匹配记录，请切换其他运输方式或点击「全部 7 类」。</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

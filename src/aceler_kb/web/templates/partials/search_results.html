@@ -1,0 +1,22 @@
+{% if not query %}
+<p class="text-xs text-dim" style="margin:0;">请输入关键词开始检索。</p>
+{% elif not hits %}
+<div class="banner banner-amber" style="margin:0;">
+  <span>未命中与「{{ query }}」匹配的文档。可尝试英文缩写（SiC / DBM / CCM / M70）或缩短关键词。</span>
+</div>
+{% else %}
+<div style="display:flex;flex-direction:column;gap:8px;">
+  {% for h in hits %}
+  <a href="/app/kb/doc?id={{ h.doc_id|urlencode }}" class="doc-row" style="flex-direction:column;align-items:stretch;gap:4px;">
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <strong style="color:var(--text-strong);font-size:13.5px;">{{ h.title }}</strong>
+      <div class="flex gap-2">
+        <span class="badge badge-gold">{{ scope_labels.get(h.scope, h.scope) }}</span>
+        <span class="text-xs text-dim mono">{{ h.as_of }}</span>
+      </div>
+    </div>
+    <div class="text-xs text-muted">{{ h.snippet }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}

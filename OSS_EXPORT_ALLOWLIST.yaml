@@ -1,0 +1,22 @@
+schema_version: 1
+organization: aceler-labs
+project_name: aceler-kb-workbench
+license: Apache-2.0
+language_policy: english_first_no_chinese_filenames
+allowed_sources:
+  - repo: aceler-kb-mcp
+    paths:
+      - pyproject.toml
+      - src/aceler_kb/**
+  - generic_skills:
+      - docx
+      - pdf
+      - xlsx
+generated_cleanroom_only:
+  - contrib/**
+  - scripts/check_before_pr.py
+  - demo_data/**
+  - tests/test_oss_smoke.py
+  - docs/TEAM_WORKFLOW_GUIDE.md
+  - .github/workflows/ci.yml
+  - .github/workflows/feishu_notify.yml

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+  <a href="/app/kb" class="btn btn-sm btn-ghost">← 返回知识库</a>
+  <div class="flex items-center gap-2 flex-wrap">
+    {% if doc_as_of %}<span class="badge badge-muted mono">核定日 {{ doc_as_of }}</span>{% endif %}
+    <span class="text-xs text-dim mono">{{ doc_id }}</span>
+  </div>
+</div>
+
+<div class="card md-body">
+  {% if hl %}
+  <div id="kb-hl-banner" data-hl="{{ hl }}" class="banner banner-amber mb-3" style="padding:8px 12px;">
+    <span class="text-xs"><strong>已为您定位到 {{ hl }} 新增段落</strong>（下方淡暖黄底色区域即本次更新内容）</span>
+  </div>
+  {% endif %}
+  {% if toc %}
+  <details class="mb-3" style="background:var(--bg-elev);border:1px solid var(--border);border-radius:8px;padding:8px 12px;">
+    <summary class="fw-600 text-sm" style="cursor:pointer;color:var(--navy);">📑 章节导航（{{ toc|length }} 节）</summary>
+    <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;">
+      {% for t in toc %}
+      <li style="margin-left:{{ (t.level - 1) * 10 }}px;"><a href="#{{ t.slug }}">{{ t.title }}</a></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  <div id="kb-doc-content">{{ doc_html|safe }}</div>
+</div>
+{% if hl %}
+<script>
+(function () {
+  function runHighlight() {
+    var banner = document.getElementById("kb-hl-banner");
+    var hl = banner ? (banner.getAttribute("data-hl") || "") : "";
+    var root = document.getElementById("kb-doc-content");
+    if (!root) return;
+    var target = null;
+    var hash = "";
+    try {
+      hash = window.location.hash ? decodeURIComponent(window.location.hash.slice(1)) : "";
+    } catch (_e) {
+      hash = "";
+    }
+    if (hash) {
+      target = document.getElementById(hash);
+      if (!target) {
+        var m = hash.match(/^sec-\d+-(.+)$/);
+        if (m) {
+          var suffix = "-" + m[1];
+          var hs = root.querySelectorAll("h1[id], h2[id], h3[id], h4[id]");
+          for (var j = 0; j < hs.length; j++) {
+            if (hs[j].id.indexOf(suffix) !== -1) {
+              target = hs[j];
+              break;
+            }
+          }
+        }
+      }
+    }
+    if (!target && hl) {
+      var nodes = root.querySelectorAll("h2, h3, h4, p, li");
+      for (var i = 0; i < nodes.length; i++) {
+        if ((nodes[i].textContent || "").indexOf(hl) !== -1) {
+          target = nodes[i];
+          break;
+        }
+      }
+    }
+    if (!target) return;
+    var wrap = document.createElement("div");
+    wrap.className = "kb-hl-block";
+    target.parentNode.insertBefore(wrap, target);
+    var isHeading = /^H[2-3]$/.test(target.tagName);
+    wrap.appendChild(target);
+    if (isHeading) {
+      var stopLevel = parseInt(target.tagName.slice(1), 10);
+      while (wrap.nextSibling) {
+        var nxt = wrap.nextSibling;
+        if (nxt.nodeType === 1 && /^H[1-6]$/.test(nxt.tagName) && parseInt(nxt.tagName.slice(1), 10) <= stopLevel) {
+          break;
+        }
+        wrap.appendChild(nxt);
+      }
+    }
+    setTimeout(function () {
+      wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", runHighlight);
+  } else {
+    runHighlight();
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

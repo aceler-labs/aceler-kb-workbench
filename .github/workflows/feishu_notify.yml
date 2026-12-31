@@ -1,0 +1,151 @@
+name: Feishu Project Group Notifier
+
+on:
+  issues:
+    types: [opened]
+  discussion:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      test_note:
+        description: "Send a test notification card to the Feishu project group"
+        required: false
+        default: "GitHub organization repository aceler-labs/aceler-kb-workbench connected to Feishu webhook successfully."
+
+permissions:
+  contents: read
+
+jobs:
+  notify_feishu:
+    runs-on: ubuntu-latest
+    env:
+      FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+      EVENT_NAME: ${{ github.event_name }}
+      REPO_FULL_NAME: ${{ github.repository }}
+      ACTOR: ${{ github.actor }}
+    steps:
+      - name: Format and send interactive card to Feishu group (zero checkout)
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request
+
+          webhook = (os.environ.get("FEISHU_WEBHOOK_URL") or "").strip()
+          if not webhook:
+              print("FEISHU_WEBHOOK_URL not configured in this fork/repo; skipping cleanly.")
+              sys.exit(0)
+
+          ev_name = os.environ.get("EVENT_NAME", "")
+          repo = os.environ.get("REPO_FULL_NAME", "aceler-labs/aceler-kb-workbench")
+          actor = os.environ.get("ACTOR", "contributor")
+          with open(os.environ["GITHUB_EVENT_PATH"], "r", encoding="utf-8") as f:
+              ev = json.load(f)
+
+          color = "blue"
+          badge = "GitHub Activity"
+          title = ""
+          url = f"https://github.com/{repo}"
+          body = ""
+
+          if ev_name == "issues":
+              iss = ev.get("issue") or {}
+              badge = "New Issue"
+              color = "orange"
+              title = f"#{iss.get('number')} {iss.get('title', '')}"
+              url = iss.get("html_url") or url
+              body = iss.get("body") or ""
+              actor = (iss.get("user") or {}).get("login") or actor
+          elif ev_name == "discussion":
+              disc = ev.get("discussion") or {}
+              cat = ((disc.get("category") or {}).get("name")) or "General"
+              badge = f"New Discussion ({cat})"
+              color = "wathet"
+              title = f"#{disc.get('number')} {disc.get('title', '')}"
+              url = disc.get("html_url") or url
+              body = disc.get("body") or ""
+              actor = (disc.get("user") or {}).get("login") or actor
+          elif ev_name == "pull_request_target":
+              pr = ev.get("pull_request") or {}
+              act = ev.get("action")
+              actor = (pr.get("user") or {}).get("login") or actor
+              url = pr.get("html_url") or url
+              body = pr.get("body") or ""
+              if act == "closed" and pr.get("merged"):
+                  badge = "Pull Request Merged"
+                  color = "green"
+              elif act == "closed":
+                  sys.exit(0)
+              else:
+                  badge = "New Pull Request"
+                  color = "indigo"
+              title = f"PR #{pr.get('number')} {pr.get('title', '')}"
+          elif ev_name == "release":
+              rel = ev.get("release") or {}
+              badge = "New Release"
+              color = "green"
+              title = rel.get("name") or rel.get("tag_name") or "New Release"
+              url = rel.get("html_url") or url
+              body = rel.get("body") or ""
+          elif ev_name == "workflow_dispatch":
+              badge = "GitHub <-> Feishu Connectivity Check"
+              color = "green"
+              title = "Webhook Self-Test Passed"
+              body = ((ev.get("inputs") or {}).get("test_note")) or "GitHub Actions notification card delivered."
+          else:
+              sys.exit(0)
+
+          preview = " ".join((body or "").strip().split())
+          if len(preview) > 220:
+              preview = preview[:220] + "..."
+
+          card = {
+              "msg_type": "interactive",
+              "card": {
+                  "config": {"wide_screen_mode": True},
+                  "header": {
+                      "template": color,
+                      "title": {"tag": "plain_text", "content": f"{badge} · {repo}"},
+                  },
+                  "elements": [
+                      {
+                          "tag": "div",
+                          "text": {
+                              "tag": "lark_md",
+                              "content": (
+                                  f"**Title**: {title}\n"
+                                  f"**Author**: `{actor}`"
+                                  + (f"\n**Summary**: {preview}" if preview else "")
+                              ),
+                          },
+                      },
+                      {
+                          "tag": "action",
+                          "actions": [
+                              {
+                                  "tag": "button",
+                                  "text": {"tag": "plain_text", "content": "View on GitHub ->"},
+                                  "type": "primary",
+                                  "url": url,
+                              }
+                          ],
+                      },
+                  ],
+              },
+          }
+
+          req = urllib.request.Request(
+              webhook,
+              data=json.dumps(card, ensure_ascii=False).encode("utf-8"),
+              headers={"Content-Type": "application/json; charset=utf-8"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              raw = resp.read().decode("utf-8", errors="replace")
+              print(f"Feishu HTTP {resp.status}: {raw[:200]}")
+              parsed = json.loads(raw)
+              if parsed.get("code", 0) not in (0, None):
+                  raise SystemExit(f"Feishu webhook returned non-zero code: {parsed}")
+          PY

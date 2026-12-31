@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<div x-data='{
+  secKey: {{ (kb_sections[0].key if kb_sections else "")|tojson }},
+  subMap: { {% for s in kb_sections %}"{{ s.key }}": "{{ s.subgroups[0].key }}"{% if not loop.last %}, {% endif %}{% endfor %} },
+  titleQ: ""
+}'>
+  <!-- Minimal AI-first positioning banner (replaces bulky search & redline form) -->
+  <div class="banner banner-blue mb-3" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+    <span class="text-sm">
+      日常写信、查参数、过红线直接问 <strong>Codex</strong> 自动调库；本页供团队与管理层按目录人工翻阅定稿。
+    </span>
+    <div class="flex items-center gap-2 flex-wrap">
+      {% if quota_status and not quota_status.unlimited %}
+      <span class="badge badge-muted tabular" style="white-space:nowrap;">今日正文剩余 {{ quota_status.docs.remaining }}/{{ quota_status.docs.limit }} 篇（{{ quota_status.reset_at_shanghai }} 重置）</span>
+      {% endif %}
+      {% if changelog_entries %}
+      {% set latest = changelog_entries[0] %}
+      <span class="badge badge-green" style="white-space:nowrap;">最近定稿 {{ latest.date }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Clean 2-Level Category Tabs + Low-Key Title Quick Filter -->
+  <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+    <div class="tabs" role="tablist" style="margin-bottom:0;">
+      {% for s in kb_sections %}
+      <button type="button" class="tab-btn" :class="{ active: secKey === '{{ s.key }}' }" @click="secKey = '{{ s.key }}'">
+        {{ s.label }} <span class="badge badge-muted tabular">{{ s.count }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <input type="search" x-model="titleQ" class="input" style="width:210px;min-height:36px;font-size:13px;" placeholder="按标题快筛...">
+  </div>
+
+  {% for s in kb_sections %}
+  <div x-show="secKey === '{{ s.key }}'" {% if not loop.first %}x-cloak{% endif %}>
+    {% if s.subgroups|length > 1 %}
+    <div class="sub-pills">
+      <span class="text-xs text-dim" style="margin-right:4px;">细分目录：</span>
+      {% for sub in s.subgroups %}
+      <button type="button" class="sub-pill" :class="{ active: subMap['{{ s.key }}'] === '{{ sub.key }}' }" @click="subMap['{{ s.key }}'] = '{{ sub.key }}'">
+        {{ sub.label }} <span class="tabular" style="opacity:0.75;">({{ sub.docs|length }})</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if s.key == 'tech_refs' %}
+    <div class="banner banner-red mb-3">
+      <span class="text-xs"><strong>🔴 内部查数专用：</strong>整理自 35 份历史原件（已跳过含价格图的压缩包并脱敏），<strong>仅限查参数底数与起草新 TDS，严禁原件直发客户</strong>。</span>
+    </div>
+    {% endif %}
+
+    {% for sub in s.subgroups %}
+    <div x-show="subMap['{{ s.key }}'] === '{{ sub.key }}'" {% if not loop.first %}x-cloak{% endif %} class="grid {% if s.key == 'products' %}grid-3{% else %}grid-2{% endif %}">
+      {% for d in sub.docs %}
+      <a href="/app/kb/doc?id={{ d.doc_id|urlencode }}"
+         class="doc-row"
+         x-show="!titleQ.trim() || {{ d.title|lower|tojson|forceescape }}.includes(titleQ.trim().toLowerCase())">
+        <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ d.title }}</span>
+        <span class="text-xs text-dim mono" style="flex-shrink:0;">{{ d.as_of }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

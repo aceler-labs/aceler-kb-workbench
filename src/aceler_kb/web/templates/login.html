@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block unauth_content %}
+<div class="login-wrap">
+  <div class="card login-card">
+    <div class="flex items-center gap-3 mb-3">
+      <div class="brand-mark" style="width:42px;height:42px;font-size:16px;">AC</div>
+      <div>
+        <div style="color:var(--text-strong);font-size:18px;font-weight:800;">Aceler Aceler工作台</div>
+        <div class="text-xs text-muted">业务知识库 · 产品资料 · 美元报价参考 · 经营总览</div>
+      </div>
+    </div>
+
+    {% if error_msg %}
+    <div class="banner banner-red mb-3">
+      <span>{{ error_msg }}</span>
+    </div>
+    {% endif %}
+
+    {% if magic_info %}
+    <div class="banner banner-green" style="margin-bottom:14px;">
+      <div>
+        <strong>免密安全登录已就绪</strong><br>
+        <span class="text-xs">账号：{{ magic_info.display_name }}（<code>{{ magic_info.user_id }}</code>）</span>
+      </div>
+    </div>
+    <form method="post" action="/api/v1/auth/redeem">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="code" value="{{ magic_code }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <button type="submit" class="btn btn-primary btn-block" style="min-height:46px;font-size:15px;">
+        确认进入工作台
+      </button>
+      <p class="text-xs text-dim mt-2" style="margin-bottom:0;text-align:center;">
+        本页用于防止飞书链接预览误消耗，点击后即刻生效（7 天免重复登录）。
+      </p>
+    </form>
+    <hr style="border:none;border-top:1px solid var(--border);margin:18px 0;">
+    {% elif magic_invalid %}
+    <div class="banner banner-amber">
+      <span>该免密登录链接已使用、已过期或账号已停权，请改用下方 Token 登录或联系总管理员重新生成。</span>
+    </div>
+    {% endif %}
+
+    <form method="post" action="/api/v1/auth/login">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <div class="field-group">
+        <label class="field-label" for="token-input">个人访问 Token（与 Codex 共用）</label>
+        <input id="token-input" name="token" type="password" class="input mono" autocomplete="off" placeholder="aceler_kb_..." required>
+      </div>
+      <button type="submit" class="btn {% if magic_info %}btn-ghost{% else %}btn-primary{% endif %} btn-block" style="min-height:44px;">
+        使用 Token 登录
+      </button>
+    </form>
+
+    <div class="text-xs text-dim mt-3" style="line-height:1.6;">
+      仅限内部授权成员使用 · 请勿转发登录链接或个人 Token。<br>
+      访问记录留痕审计，账号停权后即时失效。
+    </div>
+  </div>
+</div>
+{% endblock %}

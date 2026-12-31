@@ -1,0 +1,52 @@
+{% if result.blocked %}
+<div class="banner banner-red">
+  <div>
+    <strong style="font-size:15px;">🛑 合规硬拦截：禁止生成此组合！</strong>
+    <ul style="margin:6px 0 0;padding-left:18px;">
+      {% for r in result.blocked_reasons %}<li>{{ r }}</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+{% else %}
+<div class="card">
+  <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+    <div class="flex items-center gap-2 flex-wrap">
+      <span class="badge badge-green">✓ 合规放行</span>
+      {% if result.is_eu27 is sameas true %}
+      <span class="badge badge-blue">EU27 严格模式</span>
+      {% elif result.is_eu27 is sameas false %}
+      <span class="badge badge-orange">Non-EU 零 REACH</span>
+      {% endif %}
+      {% if result.doc_type in ('quotation', 'tds', 'coa', 'eu_sds', 'pi_ci') %}
+      <span class="badge badge-gold">版型：{{ result.chosen_style.name_zh }}</span>
+      {% endif %}
+    </div>
+    <div class="flex gap-2 flex-wrap">
+      <button type="button" class="btn btn-primary" onclick="AcelerUI.copyById('codex-main-prompt', '任务提示词已复制，粘贴给 Codex 即可')">一键复制任务提示词</button>
+      <button type="button" class="btn btn-green" onclick="AcelerUI.copyById('codex-audit-prompt', '发前自审词已复制')">复制发前 10 秒自审词</button>
+    </div>
+  </div>
+
+  <!-- Key matched redlines at a glance -->
+  {% if result.redlines %}
+  <div class="mb-3" style="display:flex;flex-direction:column;gap:5px;">
+    {% for r in result.redlines[:4] %}
+    <div class="text-xs" style="padding:6px 10px;border-radius:7px;background:var(--bg);border:1px solid {% if r.severity == 'BLOCK' %}var(--red-border){% else %}var(--amber-border){% endif %};">
+      <span class="badge {% if r.severity == 'BLOCK' %}badge-red{% else %}badge-amber{% endif %}">{{ r.severity }}</span>
+      <span style="margin-left:4px;">{{ r.rule[:120] }}{% if r.rule|length > 120 %}...{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Long raw prompts collapsed cleanly (copy buttons always grab full text!) -->
+  <details style="margin-bottom:8px;">
+    <summary class="text-xs fw-600" style="cursor:pointer;color:var(--navy);">查看完整任务提示词原文</summary>
+    <pre id="codex-main-prompt" class="code-box mt-2">{{ result.prompt_text }}</pre>
+  </details>
+  <details>
+    <summary class="text-xs fw-600" style="cursor:pointer;color:var(--green);">查看发前 10 秒自审词原文</summary>
+    <pre id="codex-audit-prompt" class="code-box mt-2" style="max-height:260px;">{{ result.self_audit_prompt }}</pre>
+  </details>
+</div>
+{% endif %}

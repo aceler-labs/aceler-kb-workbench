@@ -1,0 +1,119 @@
+{% if active_tab == 'freight' %}
+<!-- ② Freight & Logistics Reference (6 Modes: FCL / Breakbulk / LCL / Courier / Rail & Truck / Air & Port-DDP) -->
+<div class="card">
+  <div class="card-title">
+    运费与物流参考
+    <span class="badge badge-blue tabular">{{ freight_lanes|length }} 条</span>
+    {% if selected_freight_group != '全部' %}
+    <span class="badge badge-muted">已按物流大类筛选</span>
+    {% elif selected_shipping_mode != '全部' %}
+    <span class="badge badge-muted">已按方式筛选</span>
+    {% endif %}
+  </div>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>询价日</th>
+          <th>运输方式</th>
+          <th>起运 → 目的 / 线路</th>
+          <th>参考运价与计价口径</th>
+          <th>装量 / 起运量</th>
+          <th>时效</th>
+          <th>关键提醒与经验</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in freight_lanes %}
+        <tr class="{% if f.stale_level == 'warn_yellow' %}row-warn{% elif f.stale_level == 'archived' %}row-archived{% endif %}">
+          <td class="mono text-xs" style="white-space:nowrap;">{{ f.quote_date }}</td>
+          <td style="white-space:nowrap;">
+            {% set sm = f.shipping_mode or 'fcl' %}
+            <span class="badge {% if sm == 'fcl' %}badge-blue{% elif sm == 'breakbulk' %}badge-gold{% elif sm == 'lcl' %}badge-green{% elif sm == 'courier' %}badge-amber{% elif sm == 'rail_truck' %}badge-muted{% else %}badge-orange{% endif %}">
+              {{ f.shipping_mode_label or '整柜集装箱' }}
+            </span>
+          </td>
+          <td class="fw-600" style="color:var(--text-strong);min-width:155px;">
+            {{ f.origin_port }} → {{ f.dest_region }}
+          </td>
+          <td class="mono text-xs fw-700" style="color:var(--navy);min-width:185px;">
+            {{ f.price_display or f.usd_per_container }}
+            {% if f.usd_per_mt_25t and f.usd_per_mt_25t != '—' %}
+            <div class="text-dim" style="font-weight:400;margin-top:2px;">摊 25MT：{{ f.usd_per_mt_25t }}/t{% if f.usd_per_mt_20t and f.usd_per_mt_20t != '—' %} · 20MT：{{ f.usd_per_mt_20t }}/t{% endif %}</div>
+            {% endif %}
+          </td>
+          <td class="text-xs text-muted">{{ f.load_or_moq or '—' }}</td>
+          <td style="white-space:nowrap;">
+            <span class="badge {% if f.stale_level == 'fresh' %}badge-green{% elif f.stale_level == 'warn_yellow' %}badge-amber{% else %}badge-muted{% endif %}">
+              {{ f.stale_label }}
+            </span>
+          </td>
+          <td class="text-xs text-muted" style="min-width:190px;">{{ f.note_zh }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-muted">没有匹配的运费或物流参考记录，请尝试切换运输方式或清空关键词。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<!-- ① Product Historical Quotes (All history visible by default; clean 6 columns) -->
+<div class="card">
+  <div class="card-title">
+    产品历史报价参考（脱敏 USD / EUR）
+    <span class="badge badge-gold tabular">{{ records|length }} 条</span>
+    {% if fresh_only %}
+    <span class="badge badge-green">仅近 30 天</span>
+    {% else %}
+    <span class="badge badge-muted">已展开全部历史</span>
+    {% endif %}
+  </div>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>报价日</th>
+          <th>产品与规格</th>
+          <th>区域 / 港群</th>
+          <th>美元 / 欧元参考价</th>
+          <th>包装 / 柜重</th>
+          <th>时效</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr class="{% if r.stale_level == 'warn_yellow' %}row-warn{% elif r.stale_level == 'archived' %}row-archived{% endif %}">
+          <td class="mono text-xs" style="white-space:nowrap;">{{ r.date }}</td>
+          <td>
+            <div class="flex items-center gap-2 flex-wrap">
+              <strong style="color:var(--text-strong);">{{ r.product }}</strong>
+              {% if r.cluster %}<span class="badge badge-blue" style="font-size:10.5px;">{{ r.cluster }}</span>{% endif %}
+            </div>
+            <div class="text-xs text-muted mono">{{ r.grade_spec }}</div>
+            {% if r.notes_zh %}<div class="text-xs text-dim" style="margin-top:2px;">{{ r.notes_zh }}</div>{% endif %}
+          </td>
+          <td>
+            <span class="badge badge-muted">{{ r.region }}</span>
+            <div class="text-xs text-muted" style="margin-top:3px;">{{ r.origin_port_label_zh or r.origin_port_norm or '-' }} → {{ r.dest_port_label_zh or '-' }}</div>
+          </td>
+          <td class="mono text-xs fw-700" style="color:var(--navy);min-width:195px;">
+            {{ r.display_incoterm or r.primary_incoterm }} {{ r.display_price_label }} <span class="text-dim" style="font-weight:400;">{{ r.currency or '' }} · {{ r.display_unit or r.unit_basis }}</span>
+            {% if r.active_price_option_id %}<div class="text-xs text-dim" style="font-weight:400;margin-top:2px;">活动方案：<code>{{ r.active_price_option_id }}</code>{% if r.parent_selected_price_option_id and r.active_price_option_id != r.parent_selected_price_option_id %}（原主：<code>{{ r.parent_selected_price_option_id }}</code>）{% endif %}</div>{% endif %}
+            <div class="text-xs text-muted" style="font-weight:400;margin-top:2px;">保险：{{ r.display_insurance_label or r.insurance_status_label }}</div>
+          </td>
+          <td class="text-xs" style="white-space:nowrap;">{{ r.packaging_label_zh or r.packing or '-' }}<br><span class="text-dim tabular">{{ r.tonnage_label_zh or r.tonnage_class or '-' }}</span></td>
+          <td style="white-space:nowrap;">
+            <span class="badge {% if r.stale_level == 'fresh' %}badge-green{% elif r.stale_level == 'warn_yellow' %}badge-amber{% else %}badge-muted{% endif %}">
+              {{ r.stale_label }}
+            </span>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-muted">没有匹配的产品历史报价记录。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}

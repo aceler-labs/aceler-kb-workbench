@@ -1,0 +1,51 @@
+{
+  "generated_at": "2026-12-31T00:00:00Z",
+  "synthetic_demo": true,
+  "quotes": [
+    {
+      "id": "demo-q-001",
+      "quote_date": "2026-12-01",
+      "product_code": "SIC90",
+      "product_name": "Black Silicon Carbide 90% (0-10mm)",
+      "incoterm": "FOB",
+      "currency": "USD",
+      "unit": "MT",
+      "price_usd": 790.0,
+      "pol": "SamplePort",
+      "pod": "Rotterdam",
+      "country_code": "NL",
+      "market_zone": "EU27",
+      "record_nature": "historical_outbound_quote",
+      "send_status": "sent_confirmed"
+    },
+    {
+      "id": "demo-q-002",
+      "quote_date": "2026-12-15",
+      "product_code": "FM97",
+      "product_name": "Fused Magnesia 97% (1-3mm)",
+      "incoterm": "CIF",
+      "currency": "USD",
+      "unit": "MT",
+      "price_usd": 640.0,
+      "insurance_included": true,
+      "pol": "SamplePort",
+      "pod": "Felixstowe",
+      "country_code": "GB",
+      "market_zone": "EUROPE_NON_EU27",
+      "record_nature": "internal_approved_quote",
+      "send_status": "approved_not_sent"
+    }
+  ],
+  "freight": [
+    {
+      "id": "demo-f-001",
+      "quote_date": "2026-12-10",
+      "route_category": "Europe Base Ports",
+      "pol": "SamplePort",
+      "pod": "Rotterdam",
+      "container_type": "20GP",
+      "freight_usd": 1850.0,
+      "payload_mt": 25.0
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card mb-4" style="max-width:680px;">
+  <div class="card-title">我的对外名片（用于母版自动填充与防误发）</div>
+  <p class="text-sm text-muted" style="margin-top:0;">
+    保存后，你在本工作台或 Codex MCP 下载二区 Word/Excel 母版时，系统会自动将旧邮箱与署名替换成你的本人信息。
+  </p>
+
+  {% if saved_msg %}
+  <div class="banner banner-green"><span>{{ saved_msg }}</span></div>
+  {% endif %}
+  {% if error_msg %}
+  <div class="banner banner-red"><span>{{ error_msg }}</span></div>
+  {% endif %}
+  {% if profile and (not profile.phone or not profile.whatsapp) %}
+  <div class="banner banner-amber"><span>温馨提示：你的电话或 WhatsApp 尚未填写，不影响下载母版；补齐后对外报价单与签名信息更完整。</span></div>
+  {% endif %}
+
+  <form method="post" action="/api/v1/profile">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-row form-row-2">
+      <div class="field-group">
+        <label class="field-label" for="prof-name">英文显示名 *</label>
+        <input id="prof-name" name="display_name_en" class="input" required value="{{ profile.display_name_en if profile else '' }}" placeholder="如 Alex Morgan">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="prof-title">英文职位（NoTitleRep 必须留空）</label>
+        <input id="prof-title" name="title_en" class="input" value="{{ profile.title_en if profile else '' }}" placeholder="如 Overseas Sales Manager">
+      </div>
+    </div>
+    <div class="form-row form-row-2">
+      <div class="field-group">
+        <label class="field-label" for="prof-email">本人工作邮箱 *（禁私人邮箱）</label>
+        <input id="prof-email" name="email" type="email" class="input" required value="{{ profile.email if profile else '' }}" placeholder="name@aceler-demo.example.org">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="prof-cc">抄送邮箱 CC</label>
+        <input id="prof-cc" name="cc_email" type="email" class="input" value="{{ profile.cc_email if profile else 'quotes@aceler-demo.example.com' }}">
+      </div>
+    </div>
+    <div class="form-row form-row-2">
+      <div class="field-group">
+        <label class="field-label" for="prof-phone">电话（选填）</label>
+        <input id="prof-phone" name="phone" class="input" value="{{ profile.phone if profile else '' }}" placeholder="+86 ...">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="prof-wa">WhatsApp（选填）</label>
+        <input id="prof-wa" name="whatsapp" class="input" value="{{ profile.whatsapp if profile else '' }}" placeholder="+86 ...">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-gold">保存对外名片</button>
+  </form>
+</div>
+
+<!-- 1-Minute Cross-Platform Codex Agent Kit -->
+<div id="codex-setup" class="card" style="max-width:680px;border-left:4px solid var(--navy);">
+  <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+    <div class="card-title" style="margin:0;">我的 Codex 专属 Agent 配置（Mac / Windows 1 分钟装好）</div>
+    <a href="/api/v1/codex-kit/download" class="btn btn-sm btn-primary">⬇ 下载 Aceler_Codex_Kit.zip</a>
+  </div>
+  <p class="text-sm text-muted" style="margin-top:0;">
+    装好一次后，你的 Codex 自动接通公司 <strong>10 个知识库/报价/图库 MCP 工具</strong>、写入精炼业务红线 <code>AGENTS.md</code>，并预装 <strong>4 个业务 Skill</strong>（写邮件 / 做文件 / 查报价核价 / 领英破冰）。平时直接跟 Codex 说大白话即可，无需再在网页填表单！
+  </p>
+
+  <div class="grid grid-2 mb-3">
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
+      <div class="flex items-center justify-between mb-2">
+        <strong class="text-xs" style="color:var(--text-strong);">macOS / Linux 一键安装</strong>
+        <button type="button" class="btn btn-sm btn-ghost" style="min-height:26px;padding:0 8px;font-size:11px;" onclick="AcelerUI.copyText('bash install_aceler_codex.sh', 'Mac 安装命令已复制')">复制</button>
+      </div>
+      <pre class="code-box" style="padding:8px 10px;font-size:11.5px;">bash install_aceler_codex.sh</pre>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;">
+      <div class="flex items-center justify-between mb-2">
+        <strong class="text-xs" style="color:var(--text-strong);">Windows PowerShell 一键安装</strong>
+        <button type="button" class="btn btn-sm btn-ghost" style="min-height:26px;padding:0 8px;font-size:11px;" onclick="AcelerUI.copyText('powershell -ExecutionPolicy Bypass -File .\\install_aceler_codex.ps1', 'Windows 安装命令已复制')">复制</button>
+      </div>
+      <pre class="code-box" style="padding:8px 10px;font-size:11.5px;">powershell -ExecutionPolicy Bypass -File .\install_aceler_codex.ps1</pre>
+    </div>
+  </div>
+
+  <div class="text-xs fw-700 text-muted mb-2">装好后可直接对 Codex 说这 4 句话：</div>
+  <ul style="margin:0;padding-left:18px;font-size:12.5px;color:var(--text);line-height:1.65;">
+    <li>「帮我给德国一家耐材厂写一封 88% 冶金级黑碳化硅的开发信，先过合规红线。」</li>
+    <li>「查一下熔融石英和电熔镁砂最近的美元参考价与美西海运费，生成发飞书群找核价主管核价的话术。」</li>
+    <li>「我要给意大利客户发公司简介和板状刚玉 TDS，优先给我现成干净 PDF。」</li>
+    <li>「这家是巴西做非匹配轻工工艺的小厂，帮我判断是否值得开发，值得的话写两句领英破冰。」</li>
+  </ul>
+</div>
+{% endblock %}

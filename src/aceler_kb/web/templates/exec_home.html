@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+{% block content %}
+{% set k = summary.get('kpis_7d', {}) %}
+{% set bb = bounce_breakdown %}
+{% set bb_acts = bb.get('actions', {}) %}
+
+<div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+  <div class="flex items-center gap-2 flex-wrap">
+    {% if summary.get('paused') %}
+    <span class="badge badge-amber">自动开发已暂停</span>
+    {% else %}
+    <span class="badge badge-green">● 自动开发运行正常</span>
+    {% endif %}
+  </div>
+  <div class="flex gap-2 flex-wrap">
+    <a href="/app/quotes" class="btn btn-sm btn-primary">产品价格走势</a>
+    <a href="/app/quotes?tab=freight" class="btn btn-sm">海运时间走势</a>
+    <a href="/app/assets" class="btn btn-sm">21 品产品资料</a>
+    <a href="/app/kb/doc?id=pricing_experience/01_%E6%8A%A5%E4%BB%B7%E8%B0%88%E5%88%A4%E4%B8%8E%E7%89%A9%E6%B5%81%E6%A0%B8%E7%AE%97%E5%AE%9E%E6%88%98%E7%BB%8F%E9%AA%8C" class="btn btn-sm btn-ghost">报价核价经验</a>
+  </div>
+</div>
+
+<!-- 4 Executive KPIs -->
+<div class="grid grid-4">
+  <div class="kpi">
+    <div class="kpi-label">近 7 天自动冷发</div>
+    <div class="kpi-value tabular">{{ k.get('sent_7d', 0) }}</div>
+    <div class="kpi-sub tabular">累计发出 {{ k.get('total_sent', 0) }} 封</div>
+  </div>
+  <div class="kpi kpi-green">
+    <div class="kpi-label">近 7 天真实回复</div>
+    <div class="kpi-value tabular" style="color:var(--green);">{{ k.get('replies_7d', 0) }}</div>
+    <div class="kpi-sub tabular">累计已回企业 {{ k.get('total_replied_companies', 0) }} 家</div>
+  </div>
+  <div class="kpi {% if k.get('bounce_rate_7d_pct', 0) >= 4 %}kpi-red{% elif k.get('bounce_rate_7d_pct', 0) >= 2.5 %}kpi-amber{% else %}kpi-green{% endif %}">
+    <div class="kpi-label">近 7 天退信率</div>
+    <div class="kpi-value tabular" style="color:{% if k.get('bounce_rate_7d_pct', 0) >= 4 %}var(--red){% elif k.get('bounce_rate_7d_pct', 0) >= 2.5 %}var(--amber){% else %}var(--green){% endif %};">
+      {{ k.get('bounce_rate_7d_pct', 0) }}%
+    </div>
+    <div class="kpi-sub tabular">7 天退信 {{ k.get('bounces_7d', 0) }} 封 · <a href="#bounce-detail" style="color:var(--navy);font-weight:600;" onclick="const d=document.getElementById('bounce-detail');if(d){d.open=true;}">展开原因 ↓</a></div>
+  </div>
+  <div class="kpi kpi-gold">
+    <div class="kpi-label">活跃待发池</div>
+    <div class="kpi-value tabular" style="color:var(--gold);">{{ k.get('active_pool', 0) }}</div>
+    <div class="kpi-sub tabular">覆盖 {{ summary.get('regions', [])|length }} 个区域</div>
+  </div>
+</div>
+
+<!-- Expandable Bounce Reason Breakdown (7d, Anonymized) -->
+<details id="bounce-detail" class="card mt-3" {% if k.get('bounce_rate_7d_pct', 0) >= 4 %}open{% endif %}>
+  <summary style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;list-style:none;">
+    <div class="flex items-center gap-2 flex-wrap">
+      <strong class="text-sm" style="color:var(--text-strong);">近 7 天退信原因与自动处置明细（{{ bb.get('total', 0) }} 封）</strong>
+      <span class="text-xs text-muted">区分错误地址 / 账号停用 / 网关拒收（历史旧数据诚实标为「旧版未细分」）</span>
+    </div>
+    <span class="text-xs text-dim">展开/收起</span>
+  </summary>
+  <div class="grid grid-2 mt-3">
+    <div>
+      <div class="text-xs fw-700 text-muted mb-2">原因分布</div>
+      {% for br in bb.get('reasons', []) %}
+      <div class="bounce-row">
+        <span class="text-xs" style="color:var(--text);">{{ br.label }}</span>
+        <div class="bounce-track"><div class="bounce-fill {% if br.code == 'legacy_unclassified' %}legacy{% endif %}" style="width:{{ br.pct }}%;"></div></div>
+        <span class="text-xs tabular mono" style="text-align:right;color:var(--muted);">{{ br.count }} ({{ br.pct }}%)</span>
+      </div>
+      {% else %}
+      <div class="text-xs text-muted">近 7 天无退信记录。</div>
+      {% endfor %}
+    </div>
+    <div>
+      <div class="text-xs fw-700 text-muted mb-2">系统自动处置结果</div>
+      <div class="flex flex-wrap gap-2">
+        <span class="badge badge-green">已自动换下一联系人续发：{{ bb_acts.get('switched', 0) }}</span>
+        <span class="badge badge-amber">无替代联系人已停发：{{ bb_acts.get('no_next', 0) }}</span>
+        <span class="badge badge-muted">达换人上限停发：{{ bb_acts.get('cap_reached', 0) }}</span>
+        {% if bb_acts.get('other', 0) > 0 %}<span class="badge badge-muted">其他：{{ bb_acts.get('other', 0) }}</span>{% endif %}
+      </div>
+      <p class="text-xs text-dim mt-2" style="margin-bottom:0;">
+        注：自 2026-12-25 起新退信自动按 SMTP 诊断码细分 5 类原因；此前记录未保存原始诊断码，不作猜测补齐。
+      </p>
+    </div>
+  </div>
+</details>
+
+<!-- Yesterday's Knowledge Update (Strict Previous Day!) -->
+<div class="section-hdr">
+  <h2>昨日知识更新（{{ yesterday_update.date or '前一日' }}）</h2>
+  <a href="/app/kb" class="text-xs">进入知识库 →</a>
+</div>
+{% if yesterday_update.has_updates %}
+<div class="card" style="border-left:4px solid var(--gold);">
+  <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+    <div class="flex items-center gap-2 flex-wrap">
+      <span class="badge badge-gold mono">{{ yesterday_update.date }}</span>
+      <strong style="color:var(--text-strong);font-size:15px;">{{ yesterday_update.title }}</strong>
+    </div>
+    {% if yesterday_update.updates %}
+    <span class="badge badge-green">{{ yesterday_update.updates|length }} 项实质新增</span>
+    {% else %}
+    <span class="badge badge-muted">{{ yesterday_update.doc_count }} 篇已定稿</span>
+    {% endif %}
+  </div>
+
+  {% if yesterday_update.updates %}
+  <div class="grid grid-2" style="gap:10px;">
+    {% for u in yesterday_update.updates %}
+    <div class="exec-upd-card">
+      <div class="flex items-center justify-between gap-2 flex-wrap mb-2">
+        <span class="flex items-center gap-2 flex-wrap" style="min-width:0;">
+          <span class="badge badge-blue" style="flex-shrink:0;">{{ u.theme or '新增要点' }}</span>
+          <strong class="text-sm" style="color:var(--text-strong);">{{ u.section_heading or u.title }}</strong>
+        </span>
+        <a href="/app/kb/doc?id={{ u.doc_id|urlencode }}&hl={{ yesterday_update.date }}{% if u.anchor %}#{{ u.anchor }}{% endif %}" class="text-xs fw-600" style="color:var(--navy);white-space:nowrap;">直达新增段 →</a>
+      </div>
+      {% if u.bullets %}
+      <ul class="exec-upd-list">
+        {% for b in u.bullets %}<li>{{ b }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      <div class="text-xs text-dim mt-2">来源：{{ u.title }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if yesterday_update.reconfirmed_only %}
+  <div class="text-xs text-dim mt-2" style="padding-top:8px;border-top:1px dashed var(--border);">
+    另复核确认（无正文改动）：{% for r in yesterday_update.reconfirmed_only %}<a href="/app/kb/doc?id={{ r.doc_id|urlencode }}" style="color:var(--muted);">{{ r.title }}</a>{% if not loop.last %}、{% endif %}{% endfor %}
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="text-sm text-muted" style="margin:0 0 10px;">{{ yesterday_update.summary_zh }}</p>
+  {% if yesterday_update.docs %}
+  <div class="grid grid-2">
+    {% for d in yesterday_update.docs %}
+    <a href="/app/kb/doc?id={{ d.doc_id|urlencode }}&hl={{ yesterday_update.date }}" class="doc-row">
+      <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ d.title }}</span>
+      <span class="text-xs" style="color:var(--navy);flex-shrink:0;">查看 →</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% else %}
+<div class="card flex items-center justify-between flex-wrap gap-2">
+  <div>
+    <strong class="text-sm" style="color:var(--text-strong);">昨日（{{ yesterday_update.date }}）无新增知识更新</strong>
+    <div class="text-xs text-muted mt-2">
+      {% if last_update_date %}上次定稿更新：<span class="mono">{{ last_update_date }}</span>{% else %}暂无历史定稿记录{% endif %}
+    </div>
+  </div>
+  <a href="/app/kb" class="btn btn-sm">浏览知识库</a>
+</div>
+{% endif %}
+
+{% if history_entries %}
+<details class="mt-2">
+  <summary class="text-xs text-muted" style="cursor:pointer;padding:4px 2px;">查看更早定稿批次记录（{{ history_entries|length }} 批）</summary>
+  <div class="grid grid-3 mt-2">
+    {% for entry in history_entries %}
+    {% set first_doc = (entry.docs[0].doc_id if entry.docs else '') %}
+    <div class="card" style="padding:12px;display:flex;flex-direction:column;gap:5px;">
+      <div class="flex items-center justify-between">
+        <span class="badge badge-muted mono">{{ entry.date }}</span>
+        <span class="text-xs text-dim">{{ entry.doc_count }} 篇</span>
+      </div>
+      <div class="fw-600 text-sm" style="color:var(--text-strong);">{{ entry.title }}</div>
+      {% if first_doc %}<a href="/app/kb/doc?id={{ first_doc|urlencode }}" class="text-xs" style="color:var(--navy);">查看定稿 →</a>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+
+<!-- Upgraded 14-day Rhythm Chart + 4-Channel Summary -->
+<div class="grid grid-2 mt-4">
+  <div class="card">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+      <div class="card-title" style="margin:0;">近 14 天发信节奏</div>
+      <span class="text-xs text-muted tabular">合计发 {{ summary.get('sent_14d', 0) }} · 回 {{ summary.get('replies_14d', 0) }} · 退 {{ summary.get('bounces_14d', 0) }}</span>
+    </div>
+    {% if summary.get('daily_14d') %}
+    <div class="rhythm-wrap">
+      <div class="rhythm-chart">
+        <div class="rhythm-yaxis">
+          {% for tk in chart_y_ticks %}<span>{{ tk }}</span>{% endfor %}
+        </div>
+        <div class="rhythm-plot">
+          <div class="rhythm-grid-wrap">
+            {% set num_segs = (chart_y_ticks|length - 1) if (chart_y_ticks|length > 1) else 1 %}
+            {% for i in range(num_segs) %}
+            <div class="rhythm-grid-line" style="top:{{ (i * 100.0 / num_segs)|round(2) }}%;"></div>
+            {% endfor %}
+            <div class="rhythm-bars">
+              {% for d in summary.daily_14d %}
+              {% set pct = ((d.sent * 100.0) / chart_y_max) if chart_y_max > 0 else 0 %}
+              <div class="rhythm-col" title="{{ d.date }}（周{{ d.weekday_zh }}{% if d.holiday_tag %} · {{ d.holiday_tag }}{% endif %}）：发 {{ d.sent }} / 回 {{ d.replies }} / 退 {{ d.bounces }}">
+                <div class="rhythm-val {% if d.sent == 0 %}zero{% endif %}">{{ d.sent if d.sent > 0 else '-' }}</div>
+                <div class="rhythm-fill {% if d.sent == 0 %}zero{% elif d.holiday_tag %}holiday{% elif d.is_weekend %}weekend{% endif %}" style="height:{{ [pct, 88]|min|round(1) if d.sent > 0 else 2 }}%;"></div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="rhythm-xlabels">
+            {% for d in summary.daily_14d %}
+            <div class="rhythm-xcell">
+              <span class="rhythm-date">{{ d.label }}</span>
+              <span class="rhythm-wk {% if d.is_weekend %}wknd{% endif %}">{{ d.weekday_zh }}</span>
+              {% if d.holiday_tag %}<span class="rhythm-hol">{{ d.holiday_tag }}</span>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="text-xs text-dim mt-2">蓝色为常规工作日；橙金色为重大节日窗口（联动停发日历）；灰色为周末或零发信日。</div>
+    {% else %}
+    <div class="text-muted text-sm">暂未同步冷发摘要。</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-title">4 个发件通道汇总</div>
+    <div class="table-scroll">
+      <table class="data-table" style="min-width:440px;">
+        <thead>
+          <tr><th style="white-space:nowrap;">通道</th><th style="white-space:nowrap;">活跃池</th><th style="white-space:nowrap;">7天发</th><th style="white-space:nowrap;">7天退</th><th style="white-space:nowrap;">退信率</th><th style="white-space:nowrap;">累计回</th></tr>
+        </thead>
+        <tbody>
+          {% for mb in summary.get('mailboxes', []) %}
+          <tr class="{% if mb.bounce_rate_pct >= 4 %}row-warn{% endif %}">
+            <td class="mono fw-600" style="color:var(--text-strong);">{{ mb.label }}</td>
+            <td class="tabular">{{ mb.active }}</td>
+            <td class="tabular">{{ mb.sent_7d }}</td>
+            <td class="tabular">{{ mb.bounce_7d }}</td>
+            <td class="tabular">
+              <span class="badge {% if mb.bounce_rate_pct >= 4 %}badge-red{% elif mb.bounce_rate_pct >= 2.5 %}badge-amber{% else %}badge-green{% endif %}">
+                {{ mb.bounce_rate_pct }}%
+              </span>
+            </td>
+            <td class="tabular fw-600" style="color:var(--green);">{{ mb.replied }}</td>
+          </tr>
+          {% endfor %}
+          <tr style="background:#f8fafc;font-weight:700;">
+            <td style="color:var(--navy);">合计</td>
+            <td class="tabular">{{ mb_totals.active }}</td>
+            <td class="tabular">{{ mb_totals.sent_7d }}</td>
+            <td class="tabular">{{ mb_totals.bounce_7d }}</td>
+            <td class="tabular">{{ mb_totals.bounce_rate_pct }}%</td>
+            <td class="tabular" style="color:var(--green);">{{ mb_totals.replied }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Horizontal Region Bars with Share % -->
+<div class="card mt-4">
+  <div class="card-title">活跃待发池区域分布</div>
+  {% for rg in summary.get('regions', []) %}
+  {% set rpct = ((rg.active_count / max_region) * 100) if max_region > 0 else 0 %}
+  <div class="hbar-row">
+    <span class="hbar-label">{{ rg.region }}</span>
+    <div class="hbar-track"><div class="hbar-fill" style="width:{{ rpct|round(1) }}%;"></div></div>
+    <span class="hbar-val tabular" style="font-size:12px;">{{ rg.active_count }} 家 · {{ rg.pct if rg.pct is defined else 0 }}%</span>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Collapsible Team Security Status Pill (Excludes Test Accounts! Auto-opens ONLY if real anomaly exists!) -->
+<details class="card mt-4" {% if anomaly_count > 0 %}open{% endif %}>
+  <summary style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;list-style:none;">
+    <div class="flex items-center gap-2 flex-wrap">
+      {% if anomaly_count > 0 %}
+      <span class="badge badge-red">⚠ 需关注：{{ anomaly_count }} 人触发预警</span>
+      {% else %}
+      <span class="badge badge-green">✓ 团队使用与防泄密正常</span>
+      {% endif %}
+      <span class="text-sm text-muted">正式成员 {{ formal_active_count }} 人 · 近 24h 活跃 {{ usage_rows|length }} 人 · 0 客户邮箱外泄（已豁免测试号）</span>
+    </div>
+    <span class="text-xs text-dim">展开/收起</span>
+  </summary>
+  <div class="table-scroll mt-3">
+    <table class="data-table" style="min-width:480px;">
+      <thead>
+        <tr><th style="white-space:nowrap;">账号</th><th style="white-space:nowrap;">角色</th><th style="white-space:nowrap;">总调用</th><th style="white-space:nowrap;">读文档</th><th style="white-space:nowrap;">下载</th><th style="white-space:nowrap;">状态</th></tr>
+      </thead>
+      <tbody>
+        {% for u in usage_rows %}
+        <tr class="{% if u.anomaly %}row-warn{% endif %}">
+          <td class="mono" style="white-space:nowrap;">{{ u.user_id }}</td>
+          <td class="text-xs" style="white-space:nowrap;">{% if u.role == 'admin' %}总管理员{% elif u.role == 'exec' %}管理层{% else %}业务人员{% endif %}</td>
+          <td class="tabular" style="white-space:nowrap;">{{ u.total_calls }}</td>
+          <td class="tabular" style="white-space:nowrap;">{{ u.doc_reads }}</td>
+          <td class="tabular" style="white-space:nowrap;">{{ u.downloads }}</td>
+          <td style="white-space:nowrap;">{% if u.role == 'admin' %}<span class="badge badge-muted">管理员维护</span>{% elif u.anomaly %}<span class="badge badge-red">⚠ 留意</span>{% else %}<span class="badge badge-green">正常</span>{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="text-muted">近 24 小时暂无正式账号调用记录。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="max-width:640px;margin:20px auto;text-align:center;padding:30px 20px;">
+  <div class="badge badge-red mb-3">访问受限</div>
+  <h2 style="color:var(--text-strong);margin:0 0 10px;">无法访问当前页面</h2>
+  <p class="text-muted" style="margin:0 0 18px;">{{ error_message }}</p>
+  <a href="/app/kb" class="btn btn-gold">返回知识口径主页</a>
+</div>
+{% endblock %}

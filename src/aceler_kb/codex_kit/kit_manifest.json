@@ -1,0 +1,30 @@
+{
+  "kit_version": "2.0.0-qa",
+  "target_mcp_url": "https://kb.aceler-demo.example.com/mcp",
+  "mcp_tools_count": 12,
+  "mcp_tools": [
+    "kb_get_my_profile",
+    "kb_set_my_profile",
+    "kb_index",
+    "kb_search",
+    "kb_get_doc",
+    "kb_check_redlines",
+    "kb_list_assets",
+    "kb_get_asset_url",
+    "kb_get_quotes_reference",
+    "kb_list_media_and_styles",
+    "kb_docgen_schema",
+    "kb_render_batch_doc"
+  ],
+  "skills": [
+    "aceler-email",
+    "aceler-doc-maker",
+    "aceler-quote-check",
+    "aceler-linkedin"
+  ],
+  "styles_count": 20,
+  "style_range": "S1-S20",
+  "docgen_mode": "server_side_mcp_with_zone2_fallback",
+  "requires_profile_before_downloads": true,
+  "internal_reference_purpose_param": "internal_reference"
+}
